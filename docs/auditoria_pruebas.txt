@@ -1,0 +1,29 @@
+Python 3.14.7
+PYTHONHASHSEED=default python -m pytest -q
+.................................................................        [100%]
+65 passed in 11.60s
+PYTHONHASHSEED=0 python -m pytest -q
+.................................................................        [100%]
+65 passed in 12.12s
+PYTHONHASHSEED=12345 python -m pytest -q
+.................................................................        [100%]
+65 passed in 12.02s
+   Motor: Branch & Bound. Estado: Optimal
+ VEREDICTO: 17/17 comprobaciones de correspondencia aprobadas
+=================================================================
+Cargado: instancia 'data/instances/real/as-caida20071105.txt'
+  |V| (Routers) = 26,475   |E| (Enlaces) = 53,381
+=================================================================
+
+[Greedy Optimizado (Heap O((V+E)log V))]
+  Routers IDS seleccionados (|C|): 3,695 (13.96% de la red)
+  Muestra de routers: ['100', '10002', '10004', '10010', '10015', '10021', '10026', '10029', '10032', '10036'] ... (+3685 m├ís)
+  V├ílida (100% enlaces cubiertos): S├ì
+  Tiempo transcurrido: 352.929 ms
+
+[Matching maximal (2-aprox O(V + E log(E+1)))]
+  Routers IDS seleccionados (|C|): 6,948 (26.24% de la red)
+  Muestra de routers: ['100', '10000', '10001', '10002', '10003', '10004', '10006', '10010', '10012', '10013'] ... (+6938 m├ís)
+  V├ílida (100% enlaces cubiertos): S├ì
+  Tiempo transcurrido: 514.090 ms
+

@@ -1,0 +1,24 @@
+{
+  "fecha_utc": "2026-12-11T21:56:06.299511+00:00",
+  "python": "3.14.7",
+  "plataforma": "Windows-11-10.0.26300-SP0",
+  "motor": "Branch & Bound",
+  "corridas": 201,
+  "instancias": 24,
+  "paquetes": {
+    "PuLP": "4.2.0",
+    "highspy": null,
+    "matplotlib": "3.11.2",
+    "networkx": "3.7",
+    "numpy": "2.5.5",
+    "pytest": "9.2.0"
+  },
+  "sha256": {
+    "data/instances/ciclo_c6.json": "d271ccf8761df22e02e9ead1f9dfca8f822444f457132c74af78ae3ea89a33cb",
+    "data/instances/example_small.json": "653f7ecb8602ba93b1c7b5157e5e6ba9d1a2eb850b81929c1284e2f60360a92b",
+    "data/instances/network_backbone_18.json": "1ab0fd5d0fddc0197ef8767e06b8843bfb9e4252dac4124b2dd3f0a0a9ce79e1",
+    "data/instances/trampa_greedy.json": "9e5472d25ab2ecac3485a049afbf4c1fe9ef1cb2644427d2ed98422aa2eb3df1",
+    "data/instances/real/as-caida20071105.txt": "0e47a0abbb4901a74528305f5dd1f746da810c377a5e486b0516a36734926a8a",
+    "data/instances/real/as20000102.txt": "7b3695e269b1b7e23c5e13a5ef847a6f414040bafa0f213bbc3f577e49a97cfa"
+  }
+}

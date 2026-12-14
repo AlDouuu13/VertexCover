@@ -1,0 +1,77 @@
+\documentclass[11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage[margin=22mm]{geometry}
+\begin{document}
+\begin{center}
+{\Large Cobertura de vértices para ubicar IDS en routers}\\
+Avances 8 y 9. Algoritmos Avanzados, Grupo 1, UNSAAC\\
+Docente: Héctor Eduardo Ugarte Rojas
+\end{center}
+\section*{Avance 8. Modelo y correspondencia}
+La entrada es un grafo simple no dirigido $G=(V,E)$. Cada vértice identifica
+un router y cada arista un enlace. Una instalación en un extremo permite
+monitorear el enlace. Se supone coste unitario, conectividad estática e
+instalación permitida en cualquier vértice. La salida es un conjunto $C$
+de identificadores elegidos, junto con su tamaño y su validez.
+\[
+  \min \sum_{v\in V} x_v,\qquad
+  x_u+x_v\geq1\quad(\{u,v\}\in E),\qquad x_v\in\{0,1\}.
+\]
+\begin{tabular}{p{0.29\linewidth}p{0.62\linewidth}}
+\textbf{Elemento del modelo}&\textbf{Implementación verificable}\\
+Vértices y enlaces&\texttt{src/graph.py}: \texttt{Graph.from\_json}, lista de adyacencia y \texttt{canonical\_edges}.\\
+Variable, restricción y objetivo&\texttt{src/solver.py}: \texttt{exact\_vertex\_cover\_ilp} crea variables binarias en PuLP y una desigualdad por enlace.\\
+Salida $C=\{v:x_v=1\}$&El solver obtiene los identificadores elegidos y \texttt{solve} registra tamaño y tiempo.\\
+Propiedad de corrección&\texttt{src/verify.py}: \texttt{is\_vertex\_cover} verifica $C\subseteq V$ y recorre las adyacencias.\\
+Óptimo de referencia&\texttt{exact\_vertex\_cover\_bruteforce} enumera subconjuntos en orden de tamaño hasta encontrar cobertura.\\
+\end{tabular}
+
+\paragraph{Comprobación manual.} En \texttt{example\_small.json}, $C=\{A,C,E\}$
+cubre $AB,AC,AD,BC,DE,EF$. Los enlaces $AD,BC,EF$ son disjuntos:
+se requieren al menos tres vértices. La construcción alcanza la cota.
+En la pestaña de avances, el botón de modelo ejecuta el mismo caso y muestra
+el motor, la asignación y el veredicto. Distintas coberturas pueden ser óptimas.
+
+\section*{Avance 9. Técnica central y validación}
+El matching recorre las aristas canónicas, acepta una arista si sus dos
+extremos están libres e incorpora ambos extremos a la cobertura. Al terminar,
+cualquier enlace sin cubrir tendría dos extremos libres y podría extender el
+matching, contradiciendo su maximalidad. Si se aceptan $k$ aristas disjuntas,
+cualquier cobertura usa al menos $k$ vértices y el algoritmo devuelve $2k$.
+Por tanto $|C|\leq 2\,\mathrm{OPT}$. La ordenación eleva el coste total a
+$O(|V|+|E|\log(|E|+1))$ para etiquetas con coste de comparación acotado.
+
+El matching resulta apropiado cuando se necesita una garantía sin resolver
+un problema exacto grande. Greedy elige grados residuales altos y puede lograr
+coberturas menores en algunas redes. El ILP sirve para obtener referencias
+certificadas. Un plazo vencido impide declarar el óptimo. Los costes
+heterogéneos, la capacidad del equipo, la dirección del flujo y los cambios
+de topología requieren ampliar el modelo.
+
+\begin{tabular}{p{0.19\linewidth}p{0.72\linewidth}}
+\textbf{Grupo}&\textbf{Casos y criterio de aceptación}\\
+Básicos y límite&Grafo vacío, aislados, una arista, estrella y completo: validar cada cobertura y contrastar cardinalidad con una referencia conocida.\\
+Adversos&Ciclo con etiquetas desordenadas: reproducir el conjunto elegido. Trampa: comparar greedy con el certificado inferior y la cobertura de igual tamaño.\\
+Integración&Archivo a CLI, modelo, algoritmo y verificación; rechazar JSON roto, lazos y extremos inválidos con mensaje claro.\\
+Escala&SNAP AS-733: validar coberturas del grafo completo. La vista de hubs es una proyección para visualización.\\
+\end{tabular}
+
+\paragraph{Evidencias ejecutables.} Los botones de modelo y pruebas guardan
+sus transcripciones en \texttt{experiments/results/verificacion\_avance8.txt}
+y \texttt{verificacion\_avance9.txt}. La suite se ejecuta con hash
+predeterminado y con semillas 0 y 12345. El detalle está en
+\texttt{tests/test\_auditoria.py} y \texttt{tests/test\_integracion.py}.
+
+\section*{Contribuciones para la defensa individual}
+El documento previo de validación declara las áreas y referencias siguientes.
+Cada integrante debe contrastarlas con el historial del grupo y anotar la
+evidencia concreta que puede reproducir. Esta copia carece del historial Git.
+
+\begin{tabular}{p{0.26\linewidth}p{0.41\linewidth}p{0.23\linewidth}}
+\textbf{Integrante}&\textbf{Área declarada previamente}&\textbf{Evidencia propia}\\
+Diego A. Quispe Castilla&Greedy con heap y Branch \& Bound. Ref. \texttt{7b493d2}.&\hrulefill\\[3mm]
+Steffano R. Caballero Zegarra&Datos SNAP y pruebas. Refs. \texttt{cdc96f2}, \texttt{0ec1e69}.&\hrulefill\\[3mm]
+Adriel A. Llactahuamani Ayala&Comparación experimental y figuras. Ref. \texttt{4d2b0e6}.&\hrulefill\\[3mm]
+Albert E. Morocco Amanca&Interfaz y documentación. Refs. \texttt{e90c6d6}, \texttt{9af2b79}.&\hrulefill
+\end{tabular}
+\end{document}

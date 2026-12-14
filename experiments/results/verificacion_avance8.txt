@@ -1,0 +1,101 @@
+Python: C:\Users\PC\AppData\Local\Python\pythoncore-3.14-64\python.exe
+Comando: python scripts/traza_modelo.py
+==========================================================================
+ TRAZA DEL MODELO COMPUTACIONAL  -  Avance 8
+ Cobertura de Vertices aplicada a la ubicacion de IDS
+==========================================================================
+
+==========================================================================
+ 1. ENTRADAS DEL MODELO  ->  Graph (src/graph.py)
+==========================================================================
+   Archivo            : C:\Users\PC\Documents\AlgoritmosAvanzados\VertexCover-main\data\instances\example_small.json
+   |V| routers        : 6
+   |E| enlaces        : 6
+   V = ['A', 'B', 'C', 'D', 'E', 'F']
+   E = [('A', 'B'), ('A', 'C'), ('A', 'D'), ('B', 'C'), ('D', 'E'), ('E', 'F')]
+
+   Correspondencia:
+     V (conjunto de routers)  ->  Graph._adj: dict[vertice, set]   (graph.py)
+     E (conjunto de enlaces)  ->  Graph.canonical_edges()         (graph.py)
+     lectura JSON             ->  Graph.from_json()                (graph.py)
+
+   [OK   ] El grafo cargado es coherente con el archivo   -> |V|=6, |E|=6
+   [OK   ] Grafo NO DIRIGIDO: toda arista (u,v) existe tambien como (v,u)
+
+==========================================================================
+ 2. VARIABLES, RESTRICCIONES Y OBJETIVO
+==========================================================================
+   Motor: Branch & Bound. Estado: Optimal
+   Variables x_v: {'A': 1, 'E': 1, 'D': 0, 'F': 0, 'B': 1, 'C': 0}
+   Objetivo sum(x_v): 3
+   [OK   ] Una variable por router
+   [OK   ] Variables binarias
+   [OK   ] Una restricción por enlace
+   [OK   ] Cada enlace satisface x_u + x_v >= 1
+   [OK   ] La función objetivo coincide con |C|
+   [OK   ] Cobertura válida
+
+==========================================================================
+ 5. PROPIEDAD DE CORRECCION Y DUALIDAD
+==========================================================================
+   Propiedad de correccion:
+     C es cobertura  <=>  toda arista (u,v) tiene u in C o v in C
+
+   C        = ['A', 'B', 'E']
+   V \ C    = ['C', 'D', 'F']
+
+   [OK   ] C es cobertura de vertices
+   [OK   ] DUALIDAD: V \ C es un conjunto INDEPENDIENTE (sin aristas internas)   -> aristas internas en V\C = []
+   [OK   ] |C| + |V \ C| == |V|   -> 3 + 3 == 6
+
+==========================================================================
+ 6. TRAZA DE LOS ALGORITMOS  ->  src/solver.py
+==========================================================================
+   GREEDY POR GRADO  (solver.py  greedy_degree_vertex_cover_optimized)
+     Paso 1: se elige 'A' (grado residual 3); quedan 3 aristas
+     Paso 2: se elige 'E' (grado residual 2); quedan 1 aristas
+     Paso 3: se elige 'B' (grado residual 1); quedan 0 aristas
+     Resultado de la traza : ['A', 'B', 'E']  (|C|=3)
+     Resultado del codigo  : ['A', 'B', 'E']  (|C|=3)
+   [OK   ] La traza manual del greedy coincide con la cobertura del codigo   -> 3 == 3
+   [OK   ] El greedy produce una cobertura valida
+
+   MATCHING MAXIMAL  (solver.py  maximal_matching_vertex_cover)
+     C_matching = ['A', 'B', 'D', 'E']  (|C|=4)
+     Garantia teorica: |C| <= 2|C*| = 6
+   [OK   ] Se cumple la garantia 2-aproximacion: |C_matching| <= 2|C*|   -> 4 <= 6
+   [OK   ] El matching produce una cobertura valida
+
+   EXACTOS  (solver.py fuerza bruta | solver.py Branch & Bound)
+     Fuerza bruta    : ['A', 'B', 'E']  (|C|=3)
+     Branch & Bound  : ['A', 'B', 'E']  (|C|=3)
+   [OK   ] Fuerza bruta y Branch & Bound coinciden en tamano (mismo optimo)   -> 3 == 3
+   [OK   ] La referencia, la fuerza bruta y el B&B alcanzan el mismo |C*|   -> 3 == 3 == 3
+
+   RATIOS DE APROXIMACION  (verify.py  approximation_ratio)
+     Greedy   : 1.000x
+     Matching : 1.333x
+
+==========================================================================
+ 7. TABLA RESUMEN: MODELO  <->  CODIGO
+==========================================================================
+   COMPONENTE DEL MODELO        IMPLEMENTACION                               ARCHIVO
+   ----------------------------------------------------------------------------------------------------
+   V (routers)                  Graph._adj: dict[v, set]                     src/graph.py
+   E (enlaces)                  Graph.canonical_edges()                      src/graph.py
+   Lectura de instancia         Graph.from_json()                            src/graph.py
+   Lectura de red SNAP          Graph.from_edge_list()                       src/graph.py
+   x_v in {0,1}                 prob.add_variable(..., cat='Binary')         src/solver.py
+   min sum x_v                  prob += pulp.lpSum(variables.values())       src/solver.py
+   x_u + x_v >= 1               prob += variables[u] + variables[v] >= 1     src/solver.py
+   C = {v : x_v = 1}            if var.value() > 0.5                         src/solver.py
+   C es valida                  is_vertex_cover()                            src/verify.py
+   |C| <= 2|C*|                 maximal_matching_vertex_cover()              src/solver.py
+   |M| <= |C*| (cota)           matching_lower_bound()                       src/solver.py
+   Poda del B&B                 if lb >= best_size: return                   src/solver.py
+   |C| / |C*|                   approximation_ratio()                        src/verify.py
+
+==========================================================================
+ VEREDICTO: 17/17 comprobaciones de correspondencia aprobadas
+==========================================================================
+Código de salida: 0

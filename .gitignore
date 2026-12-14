@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+venv/
+.venv/
+*.egg-info/
+.pytest_cache/
+docs/*.aux
+docs/*.log
+docs/*.out
+docs/*.toc
+.DS_Store
+vertex-cover-ids.zip
+data/instances/real/*.gz

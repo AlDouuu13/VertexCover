@@ -1,0 +1,35 @@
+# ============================================================================
+# Dependencias del proyecto Vertex Cover / IDS Placement
+# ============================================================================
+# El nucleo del sistema (src/graph.py, src/solver.py, src/verify.py, demo.py)
+# usa UNICAMENTE la biblioteca estandar de Python: no requiere nada externo.
+#
+# Las dependencias de abajo son para pruebas, GUI y experimentos.
+# Instalar con:  pip install -r requirements.txt
+# ============================================================================
+
+# --- Pruebas automatizadas ---------------------------------------------------
+pytest>=7.4
+
+# --- Interfaz grafica (opcional) ---------------------------------------------
+# Solo src/gui_app.py la usa para el layout del grafo. Si no esta instalada,
+# la GUI aplica un layout circular propio (fallback incluido en el codigo).
+networkx>=3.2
+
+# --- Experimentos (opcional) -------------------------------------------------
+# Solo experiments/compare_entrega2.py genera los CSV y los graficos PNG.
+matplotlib>=3.8
+numpy>=1.26
+
+# --- Solver exacto ILP (opcional) --------------------------------------------
+# Solo src/solver.py:exact_vertex_cover_ilp(). Si falta PuLP, el sistema
+# cae automaticamente a Branch & Bound (ver solver.py:240-268).
+PuLP==4.2.0
+highspy>=1.11,<2
+
+# --- Reservadas para la Entrega 3 --------------------------------------------
+# Declaradas en avance2.tex como candidatas de analisis de datos, pero hoy
+# NINGUN modulo las importa. Se dejan comentadas para no instalar ~80 MB
+# innecesarios; descomentar si se usan en el informe final.
+# pandas>=2.1
+# scipy>=1.11

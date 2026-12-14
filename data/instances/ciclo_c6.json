@@ -1,0 +1,13 @@
+{
+  "name": "ciclo_c6",
+  "description": "Ciclo con seis etiquetas desordenadas",
+  "vertices": ["a", "b", "r", "u", "y", "z"],
+  "edges": [
+    ["a", "r"],
+    ["a", "y"],
+    ["b", "r"],
+    ["b", "z"],
+    ["u", "y"],
+    ["u", "z"]
+  ]
+}

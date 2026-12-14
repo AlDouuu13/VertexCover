@@ -1,0 +1,13 @@
+Python: C:\Users\PC\AppData\Local\Python\pythoncore-3.14-64\python.exe
+Comando: python scripts/validar_avance9.py
+PYTHONHASHSEED=predeterminada · python -m pytest -q
+.................................................................        [100%]
+65 passed in 9.40s
+PYTHONHASHSEED=0 · python -m pytest -q
+.................................................................        [100%]
+65 passed in 9.74s
+PYTHONHASHSEED=12345 · python -m pytest -q
+.................................................................        [100%]
+65 passed in 9.43s
+Las tres ejecuciones de la suite terminaron correctamente.
+Código de salida: 0
