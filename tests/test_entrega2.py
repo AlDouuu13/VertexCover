@@ -76,7 +76,7 @@ class TestEntrega2InstanciaRealInternet:
     def test_carga_y_resolucion_snap_as733(self):
         """
         Prueba de integración sobre la red real de internet Stanford SNAP AS-733
-        (6,474 sistemas autónomos y más de 12,500 enlaces reales).
+        (6,474 routers y más de 12,500 enlaces reales).
         """
         real_file = Path("data/instances/real/as20000102.txt")
         if not real_file.exists():
@@ -92,13 +92,13 @@ class TestEntrega2InstanciaRealInternet:
         res_greedy = solver.solve("greedy_fast")
         assert res_greedy["is_valid"] is True
         assert res_greedy["size"] < 1500  # En la red real AS, pocos routers cubren todos los enlaces
-
+        assert res_greedy["time_ms"] < 2000.0  # Menos de 2 segundos en escala real
 
         # Ejecución de Matching Maximal
         res_matching = solver.solve("matching")
         assert res_matching["is_valid"] is True
         assert res_matching["size"] < 3000
-
+        assert res_matching["time_ms"] < 1000.0
 
 
 class TestEntrega2SubgrafosGUI:

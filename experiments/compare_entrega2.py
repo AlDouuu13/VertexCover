@@ -51,20 +51,17 @@ def run_scalability_experiments():
         # 3. Exacto ILP (hasta n=60)
         res_ilp = None
         if n <= 60:
-            try:
-                res_ilp = solver.solve("ilp", time_limit=30)
-            except TimeoutError:
-                pass  # Sin óptimo certificado, dejar la razón en blanco.
+            res_ilp = solver.solve("ilp", time_limit=30)
 
         # 4. Fuerza Bruta (hasta n=18)
         res_bf = None
-        if n <= 20:
+        if n <= 18:
             res_bf = solver.solve("bruteforce")
 
         opt_size = res_ilp["size"] if res_ilp else (res_bf["size"] if res_bf else None)
 
-        greedy_ratio = approximation_ratio(res_greedy["size"], opt_size) if opt_size is not None else None
-        matching_ratio = approximation_ratio(res_matching["size"], opt_size) if opt_size is not None else None
+        greedy_ratio = approximation_ratio(res_greedy["size"], opt_size) if opt_size else None
+        matching_ratio = approximation_ratio(res_matching["size"], opt_size) if opt_size else None
 
         row = {
             "n": n,
@@ -195,7 +192,7 @@ def generate_charts(scal_rows, real_rows):
     t_matching = [r["matching_time_ms"] for r in scal_rows]
 
     ax.plot(ns, t_greedy, marker="o", color="#1f77b4", label="Greedy Optimizado O((V+E)log V)", linewidth=2)
-    ax.plot(ns, t_matching, marker="s", color="#2ca02c", label="Matching Maximal O(V + E log(E+1))", linewidth=2)
+    ax.plot(ns, t_matching, marker="s", color="#2ca02c", label="Matching Maximal O(V+E)", linewidth=2)
 
     # Filtrar ILP donde esté disponible
     ilp_pts = [(r["n"], float(r["ilp_time_ms"])) for r in scal_rows if r["ilp_time_ms"] != ""]

@@ -1,7 +1,5 @@
 # Avance 8 — Modelo computacional y correspondencia con el código
 
-> Revisión técnica: véase [la auditoría de los avances](auditoria_avances_1_9.md). Las tablas de tiempos de esta entrega corresponden a la ejecución histórica. La evidencia vigente se encuentra en la pestaña **Avances 8–10**, en el [informe experimental](../experiments/results/avance10/avance10.md) y en [la consolidación de los Avances 8 y 9](avances8_9.tex).
-
 **Proyecto:** Cobertura de Vértices aplicada a la ubicación de IDS en redes de Internet
 **Curso:** Algoritmos Avanzados — UNSAAC
 **Grupo:** 1
@@ -168,10 +166,10 @@ internas). Ambas comprobaciones están en el script de traza.
 | Algoritmo | Tiempo | Garantía |
 |---|---|---|
 | Greedy por grado | \(O(V + E \log V)\) | Aproximado, sin cota fija |
-| Matching maximal | \(O(V + E log(E+1))\) | \(|C| \le 2\,|C^*|\) |
+| Matching maximal | \(O(V + E)\) | \(|C| \le 2\,|C^*|\) |
 | Fuerza bruta | \(O(2^V \cdot E)\) | Óptimo (solo \(V \le 20\)) |
 | Branch & Bound | Exponencial en el peor caso | Óptimo si termina |
-| ILP (HiGHS) | Exponencial en el peor caso | Óptimo si termina |
+| ILP (CBC) | Exponencial en el peor caso | Óptimo si termina |
 
 ---
 
@@ -187,7 +185,7 @@ propiedades estructurales de esa correspondencia.
 | 2 | Conjunto de enlaces | \(E\) | `canonical_edges()` | `src/graph.py:75-90` |
 | 3 | Lectura de instancia JSON | — | `from_json()` | `src/graph.py:161-166` |
 | 4 | Lectura de red SNAP | — | `from_edge_list()` | `src/graph.py:169-195` |
-| 5 | Variable binaria | \(x_v \in \{0,1\}\) | `prob.add_variable(..., cat="Binary")` | `src/solver.py:249-251` |
+| 5 | Variable binaria | \(x_v \in \{0,1\}\) | `pulp.LpVariable(..., cat="Binary")` | `src/solver.py:249-251` |
 | 6 | Función objetivo | \(\min \sum x_v\) | `prob += pulp.lpSum(x.values())` | `src/solver.py:252` |
 | 7 | Restricción de cobertura | \(x_u + x_v \ge 1\) | `prob += x[u] + x[v] >= 1` | `src/solver.py:253-254` |
 | 8 | Extracción de la solución | \(C = \{v : x_v = 1\}\) | `if var.varValue > 0.5` | `src/solver.py:258` |
@@ -269,7 +267,7 @@ Resultado: \(C = \{A, B, D, E\}\), \(|C| = 4\). Garantía: \(4 \le 2 \cdot 3 = 6
 | Matching maximal | 4 | no | 1.33× |
 | Branch & Bound | 3 | sí | 1.00× |
 | Fuerza bruta | 3 | sí | 1.00× |
-| ILP (HiGHS) | 3 | sí | 1.00× |
+| ILP (CBC) | 3 | sí | 1.00× |
 
 El óptimo real es \(|C^*| = 3\). El matching paga el precio de su garantía
 teórica: es el más rápido, pero puede devolver hasta el doble del óptimo.
@@ -329,7 +327,7 @@ lo ejecuta como proceso externo y exige el veredicto 17/17.
 | Solo grafos **no ponderados** | Un IDS cubre el enlace completo, sin importar su capacidad | Documentado como supuesto; extensión futura a cobertura ponderada |
 | Sin **presupuesto** de IDS | El modelo minimiza cardinalidad, no costo | El tamaño \(|C|\) es la métrica de decisión |
 | Exactitud **exponencial** | Vertex Cover es NP-duro | Heurísticas para redes grandes; exactos solo hasta \(V \le 20\) |
-| ILP puede **agotar el tiempo** | HiGHS tiene `timeLimit=60` | Se informa el límite sin publicar un óptimo |
+| ILP puede **agotar el tiempo** | CBC tiene `timeLimit=60` | Devuelve la mejor solución hallada; el `status` lo indica |
 | B&B puede devolver **no óptimo** | `time_limit=30` | La cota de matching permite saber cuán lejos está del óptimo |
 
 ---

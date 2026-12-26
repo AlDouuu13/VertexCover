@@ -273,7 +273,8 @@ interacción y no reemplaza el núcleo algorítmico").
 	Solver exacto escalable &
 		\texttt{PuLP} vs. \texttt{OR-Tools} &
 		\texttt{PuLP} (tecnología emergente del proyecto, pendiente de completar en la
-		Entrega 2): integra HiGHS mediante highspy; API declarativa simple para la formulación ILP estándar de Vertex Cover.
+		Entrega 2): instala el solver CBC junto con el paquete, sin dependencias del
+		sistema; API declarativa simple para la formulación ILP estándar de Vertex Cover.
 		\texttt{OR-Tools} se descarta por ahora por una curva de aprendizaje mayor frente al
 		beneficio adicional en instancias de este tamaño. \\
 	Datos y gráficos &
@@ -484,7 +485,7 @@ la siguiente elección. Es decir, el conjunto de aristas elegidas forma siempre 
 \textbf{Corrección:} igual que en el greedy, el ciclo termina solo cuando $E' = \emptyset$,
 así que $C$ cubre toda arista de $E$.
 
-\textbf{Complejidad:} $O(V + E \log(E+1))$: cada arista se visita y se elimina a lo sumo una vez del
+\textbf{Complejidad:} $O(V+E)$: cada arista se visita y se elimina a lo sumo una vez del
 conjunto de pendientes.
 
 \textbf{Demostración de la garantía de aproximación.} Sea $k$ el número de aristas elegidas

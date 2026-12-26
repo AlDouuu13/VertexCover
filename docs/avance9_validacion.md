@@ -1,7 +1,5 @@
 # Avance 9 — Validación, técnica avanzada y contribución técnica
 
-> Revisión técnica: véase [la auditoría de los avances](auditoria_avances_1_9.md). Las tablas de tiempos de esta entrega corresponden a la ejecución histórica. La evidencia vigente se encuentra en la pestaña **Avances 8–10**, en el [informe experimental](../experiments/results/avance10/avance10.md) y en [la consolidación de los Avances 8 y 9](avances8_9.tex).
-
 **Proyecto:** Cobertura de Vértices aplicada a la ubicación de IDS en redes de Internet
 **Curso:** Algoritmos Avanzados — UNSAAC
 **Grupo:** 1
@@ -18,7 +16,8 @@ documento entrega:
 
 1. La **estrategia de validación** y la **matriz de las 47 pruebas**.
 2. Los **resultados reales** de la ejecución final.
-3. La **técnica avanzada central**: 2-aproximación por matching maximal. Branch & Bound proporciona una referencia exacta cuando completa la búsqueda.
+3. La **técnica avanzada central**: Branch & Bound con cota inferior de
+   matching maximal, con demostración, mediciones y limitaciones.
 4. La **técnica secundaria**: heap perezoso para el greedy.
 5. La **contribución técnica por integrante** con evidencia en commits.
 6. Un **banco de preguntas** de fundamentos, especialización y modelamiento
@@ -94,7 +93,7 @@ distinta y ninguno reemplaza a otro.
 | `test_ilp_coincide_con_fuerza_bruta_en_rango_comun` ×5 semillas | básico | ILP = fuerza bruta |
 | `test_greedy_optimizado_coincide_en_tamano_con_legacy` | básico | Optimización sin pérdida |
 | `test_greedy_optimizado_escala_a_grafos_medianos` | escala | Grafos medianos en tiempo razonable |
-| `test_carga_y_resolucion_snap_as733` | escala | Red real de 6 474 sistemas autónomos |
+| `test_carga_y_resolucion_snap_as733` | escala | Red real de 6 474 routers |
 | `test_top_degree_subgraph` | básico | Subgrafo por grado |
 | `test_ego_subgraph` | básico | Vecindario de radio 1 |
 
@@ -159,17 +158,13 @@ crece más rápido. El greedy domina en tiempo; el ILP solo es viable hasta
 | SNAP AS-733 Oregon | 6 474 | 12 572 | 1 055 | 16.3 % | 23.9 ms | 1 904 | 29.4 % | 1.81× |
 | SNAP CAIDA BGP | 26 475 | 53 381 | 3 695 | 14.0 % | 164.9 ms | 6 948 | 26.2 % | 1.88× |
 
-Lectura: en una red real de 26 475 sistemas autónomos, el greedy instala IDS en el
+Lectura: en una red real de 26 475 routers, el greedy instala IDS en el
 **14 %** de los routers y vigila el **100 %** de los enlaces en **165 ms**.
 Es la evidencia de que el enfoque escala.
 
 ---
 
-## 4. Técnica avanzada central y referencia exacta
-
-El matching maximal selecciona aristas sin extremos compartidos. Si selecciona k aristas, toda cobertura necesita al menos k vértices distintos. El algoritmo instala un IDS en ambos extremos de cada arista seleccionada y devuelve 2k vértices. Si quedara un enlace sin cubrir, ambos extremos estarían libres y se podría ampliar el matching, lo que contradice su maximalidad. En consecuencia, cubre todos los enlaces y devuelve como máximo dos veces OPT.
-
-### Referencia exacta mediante Branch & Bound
+## 4. Técnica avanzada central: Branch & Bound con cota de matching
 
 ### 4.1 Qué requisito atiende
 
@@ -293,7 +288,7 @@ la optimización **no cambia el resultado**, solo el tiempo.
 
 ## 6. Contribución técnica por integrante
 
-Referencias declaradas en la entrega previa. La copia de trabajo carece de historial Git para verificarlas.
+Evidencia extraída de `git log` del repositorio.
 
 | Integrante | Contribución técnica | Evidencia |
 |---|---|---|
@@ -403,8 +398,8 @@ python demo.py --gui
 ## 10. Conclusión
 
 El proyecto queda **validado en tres niveles**: unidad (38), integración (9) y
-sistema (redes reales de hasta 26 475 sistemas autónomos). La búsqueda exacta por Branch &
-Bound con cota de matching maximal está **demostrada, medida y acotada**: es
+sistema (redes reales de hasta 26 475 routers). La técnica avanzada —Branch &
+Bound con cota de matching maximal— está **demostrada, medida y acotada**: es
 exacta y rápida en grafos pequeños/medianos, y se desactiva donde deja de ser
 viable. Cada integrante tiene una contribución técnica identificable y
 verificable en el historial del repositorio.

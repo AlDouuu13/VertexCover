@@ -9,6 +9,7 @@
 # ============================================================================
 
 # --- Pruebas automatizadas ---------------------------------------------------
+# Suite completa: 65 tests (auditoria, entrega2, grafo, integracion, solver).
 pytest>=7.4
 
 # --- Interfaz grafica (opcional) ---------------------------------------------
@@ -22,10 +23,16 @@ matplotlib>=3.8
 numpy>=1.26
 
 # --- Solver exacto ILP (opcional) --------------------------------------------
-# Solo src/solver.py:exact_vertex_cover_ilp(). Si falta PuLP, el sistema
-# cae automaticamente a Branch & Bound (ver solver.py:240-268).
-PuLP==4.2.0
-highspy>=1.11,<2
+# Se fija pulp<4 por dos razones:
+#   1. PuLP 4.x cambio la API (prob.add_variable / category en lugar de
+#      LpVariable(..., cat="Binary")).
+#   2. En Windows, PuLP 4.x ya no empaqueta el binario CBC, por lo que
+#      prob.solve(PULP_CBC_CMD()) falla con "No solver available".
+# Con pulp>=2.8,<4 se conserva CBC y la API clasica usada en
+# src/solver.py:exact_vertex_cover_ilp() y scripts/traza_modelo.py.
+# Si PuLP no esta disponible o falla, el sistema cae automaticamente a
+# Branch & Bound propio (ver solver.py).
+pulp>=2.8,<4
 
 # --- Reservadas para la Entrega 3 --------------------------------------------
 # Declaradas en avance2.tex como candidatas de analisis de datos, pero hoy

@@ -31,11 +31,6 @@ from pathlib import Path
 from typing import Iterable, Hashable
 
 
-def label_key(v):
-    """Orden total para etiquetas JSON enteras y de texto, incluso 1 y '1'."""
-    return str(v), type(v).__name__
-
-
 class Graph:
     """Grafo no dirigido y no ponderado basado en listas de adyacencia."""
 
@@ -78,16 +73,17 @@ class Graph:
         return set(result)
 
     def canonical_edges(self) -> list[tuple]:
-        """
-        Devuelve la lista determinística de aristas ordenadas canónicamente.
-        Evita la sobrecarga de frozenset para grafos de escala real.
-        """
         result = []
+        seen = set()
         for u, neighbors in self._adj.items():
             for v in neighbors:
-                if label_key(u) < label_key(v):
-                    result.append((u, v))
-        result.sort(key=lambda e: (label_key(e[0]), label_key(e[1])))
+                if u == v:
+                    continue
+                key = (u, v) if str(u) < str(v) or (str(u) == str(v) and repr(u) < repr(v)) else (v, u)
+                if key not in seen:
+                    seen.add(key)
+                    result.append(key)
+        result.sort(key=lambda e: (str(e[0]), str(e[1])))
         return result
 
     def neighbors(self, v: Hashable) -> set:
@@ -125,7 +121,7 @@ class Graph:
         for u in sub_set:
             if u in self._adj:
                 for v in self._adj[u]:
-                    if v in sub_set and label_key(u) < label_key(v):
+                    if v in sub_set and str(u) < str(v):
                         sub_g.add_edge(u, v)
         return sub_g
 
@@ -159,24 +155,38 @@ class Graph:
 
     # ---------- I/O ----------
     @classmethod
-    def from_json(cls, path: str | Path) -> "Graph":
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
-        if not isinstance(data, dict) or not all(isinstance(data.get(k), list) for k in ("vertices", "edges")):
-            raise ValueError("La instancia requiere las listas vertices y edges.")
-        def valid_label(v):
-            return type(v) is int or isinstance(v, str) and bool(v.strip())
-        labels = data["vertices"]
-        if not all(valid_label(v) for v in labels):
-            raise ValueError("Las etiquetas deben ser enteros o textos no vacíos.")
-        g = cls(vertices=labels)
-        if len(labels) != g.num_vertices():
-            raise ValueError("Hay vértices duplicados.")
-        for i, edge in enumerate(data["edges"], 1):
-            if not isinstance(edge, list) or len(edge) != 2:
-                raise ValueError(f"Arista {i}: se requieren dos extremos.")
-            if not all(valid_label(v) and v in g._adj for v in edge):
-                raise ValueError(f"Arista {i}: extremo inválido o no declarado.")
-            g.add_edge(*edge)
+    def from_json(cls, path):
+        try:
+            data = json.loads(Path(path).read_text(encoding="utf-8"))
+        except Exception as exc:
+            raise ValueError(f"JSON inválido: {exc}") from exc
+
+        if not isinstance(data, dict):
+            raise ValueError("El JSON raíz debe ser un objeto")
+
+        vertices = data.get("vertices", [])
+        edges = data.get("edges", [])
+
+        if not isinstance(vertices, list) or not isinstance(edges, list):
+            raise ValueError("'vertices' y 'edges' deben ser listas")
+
+        for v in vertices:
+            if isinstance(v, bool) or v == "" or isinstance(v, (list, dict)):
+                raise ValueError(f"Vértice inválido: {v!r}")
+
+        declared = set(vertices)
+        for e in edges:
+            if not isinstance(e, (list, tuple)) or len(e) != 2:
+                raise ValueError(f"Arista inválida (debe ser par): {e!r}")
+            u, v = e
+            if u not in declared or v not in declared:
+                raise ValueError(f"Arista referencia vértice no declarado: {e!r}")
+            if u == v:
+                raise ValueError(f"Self-loop no permitido: {e!r}")
+
+        g = cls(vertices)
+        for u, v in edges:
+            g.add_edge(u, v)
         return g
 
     @classmethod
@@ -212,8 +222,8 @@ class Graph:
         return {
             "name": name,
             "description": description,
-            "vertices": sorted(self.vertices, key=label_key),
-            "edges": [list(e) for e in self.canonical_edges()],
+            "vertices": sorted(self.vertices, key=str),
+            "edges": [list(e) for e in sorted(self.edges, key=lambda e: tuple(sorted(map(str, e))))],
         }
 
     def save_json(self, path: str | Path, name: str = "instance", description: str = "") -> None:
@@ -234,8 +244,6 @@ class Graph:
     @staticmethod
     def random_graph(n: int, p: float, seed: int | None = None) -> "Graph":
         """Modelo Erdos-Renyi G(n, p): red aleatoria simple para pruebas de escala."""
-        if n < 0 or not 0 <= p <= 1:
-            raise ValueError("Se requiere n >= 0 y 0 <= p <= 1.")
         rng = random.Random(seed)
         g = Graph(vertices=range(n))
         for i in range(n):
@@ -244,35 +252,41 @@ class Graph:
                     g.add_edge(i, j)
         return g
 
-    @staticmethod
-    def barabasi_albert(n: int, m: int, seed: int | None = None) -> "Graph":
+    @classmethod
+    def barabasi_albert(cls, n: int, m: int, seed: int | None = None) -> "Graph":
         """
-        Modelo Barabasi-Albert simplificado: genera hubs de alto grado, similar
-        a una topología de red backbone con routers concentradores.
+        Modelo Barabasi-Albert: semilla con m aristas entre los primeros m+1
+        vértices (triángulo cuando m=3), y luego cada nuevo vértice agrega
+        exactamente m aristas a vértices ya procesados, elegidos sin reemplazo
+        con probabilidad proporcional al grado.
+
+        Total de aristas: m + (n - m) * m  ->  para n=50, m=3: 144.
         """
-        rng = random.Random(seed)
         if m < 1 or m >= n:
-            raise ValueError("Se requiere 1 <= m < n")
-        g = Graph(vertices=range(n))
-        # Iniciar con K_m. Cada router nuevo elige m vecinos distintos,
-        # con probabilidad proporcional al grado antes de añadir el router.
-        repeated = []
+            raise ValueError("m debe cumplir 1 <= m < n")
+
+        rng = random.Random(seed)
+        g = cls([str(i) for i in range(n)])
+
+        # Semilla: m aristas entre los primeros m vértices (triángulo para m=3)
         for i in range(m):
-            for j in range(i + 1, m):
-                g.add_edge(i, j)
-                repeated.extend((i, j))
-        targets = list(range(m))
-        for node in range(m, n):
-            for v in targets:
-                g.add_edge(node, v)
-            repeated.extend(targets)
-            repeated.extend([node] * m)
-            if node + 1 < n:
-                chosen = set()
-                targets = []
-                while len(targets) < m:
-                    v = rng.choice(repeated)
-                    if v not in chosen:
-                        chosen.add(v)
-                        targets.append(v)
+            u = str(i)
+            v = str((i + 1) % m) if m > 1 else str((i + 1) % n)
+            if u != v:
+                g.add_edge(u, v)
+
+        # Cada nuevo nodo desde m hasta n-1 agrega m aristas
+        for new_i in range(m, n):
+            new_v = str(new_i)
+            processed = [str(j) for j in range(new_i)]
+            pool = list(processed)
+            targets = []
+            for _ in range(min(m, len(pool))):
+                weights = [g.degree(v) for v in pool]
+                chosen = rng.choices(pool, weights=weights, k=1)[0]
+                targets.append(chosen)
+                pool.remove(chosen)
+            for t in targets:
+                g.add_edge(new_v, t)
+
         return g

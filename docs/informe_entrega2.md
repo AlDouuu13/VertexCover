@@ -1,6 +1,4 @@
 # Informe Técnico — Segunda Entrega (Avances 4 y 5)
-
-> Revisión técnica: véase [la auditoría de los avances](auditoria_avances_1_9.md). Las tablas de tiempos de esta entrega corresponden a la ejecución histórica.
 ## Proyecto Semestral: Algoritmos Avanzados (2026-2)
 **Universidad Nacional de San Antonio Abad del Cusco (UNSAAC)**  
 **Facultad de Ingeniería Eléctrica, Electrónica, Informática y Mecánica**  
@@ -22,11 +20,11 @@ El presente informe documenta el cumplimiento integral de los requerimientos par
 
 En esta fase se consolidó la transición desde el prototipo preliminar de la Primera Entrega hacia un sistema computacional completamente funcional, optimizado y escalable a topologías reales masivas:
 1. **Heurística Greedy por Grado Optimizada:** Rediseñada mediante una cola de prioridad basada en montículos de máximos con actualización perezosa (*Lazy Max-Heap*), reduciendo la complejidad de $O(V \cdot E)$ a **$O((V+E)\log V)$** con desempate canónico determinístico.
-2. **2-Aproximación por Emparejamiento Maximal (*Maximal Matching*):** Implementada con ordenación previa y una pasada **$O(V + E log(E+1))$** con garantía matemática formal demostrada de $|C| \le 2 \cdot |C^*|$.
+2. **2-Aproximación por Emparejamiento Maximal (*Maximal Matching*):** Implementada en una sola pasada lineal **$O(V+E)$** con garantía matemática formal demostrada de $|C| \le 2 \cdot |C^*|$.
 3. **Exacto Escalable (ILP y Branch & Bound):** Formulación de Programación Lineal Entera resuelta mediante PuLP y complementada con un motor autónomo propio de *Branch & Bound* con poda analítica mediante cotas inferiores de emparejamiento maximal (*Matching Lower Bound*), superando de forma definitiva la barrera de $n=20$ de la fuerza bruta.
 4. **Instancias Reales Masivas de Internet (Stanford SNAP):** Integración y procesamiento de dos datasets científicos de gran escala:
-   - **SNAP AS-733 Oregon:** 6,474 sistemas autónomos y 12,572 enlaces físicos BGP.
-   - **SNAP CAIDA BGP Core:** 26,475 sistemas autónomos y 53,381 enlaces físicos globales.
+   - **SNAP AS-733 Oregon:** 6,474 routers y 12,572 enlaces físicos BGP.
+   - **SNAP CAIDA BGP Core:** 26,475 routers y 53,381 enlaces físicos globales.
    - En la red de CAIDA, el algoritmo Greedy requiere solo **3,695 routers (13.96% de la red)** para monitorear el **100% de los enlaces globales** en solo 164 ms, logrando un ahorro del **86.04%** en hardware IDS.
 5. **Interfaz Gráfica de Usuario (GUI):** Desarrollada en Python con Tkinter/ttk ([gui.py](../gui.py)), con desacoplamiento multihilo asíncrono (`threading.Thread`) y visualización adaptativa multinivel (*Backbone Hubs* y *Ego-Networks*) para operar a 60 FPS con zoom y arrastre continuo sin bloqueos.
 6. **Verificación y Pruebas Automatizadas:** Suite completa de **38 pruebas automatizadas** bajo `pytest` pasando al 100%, con instrumentación de tiempo de CPU y memoria pico con `tracemalloc`.
@@ -37,7 +35,7 @@ En esta fase se consolidó la transición desde el prototipo preliminar de la Pr
 
 | Requisito del PDF (Pág. 3-6) | Tipo | Componente / Archivo | Estado Técnico |
 |---|---|---|---|
-| Algoritmos comparables con garantías | Funcional | [src/solver.py](../src/solver.py) | Greedy Opt. $O((V+E)\log V)$ vs. Matching Maximal $O(V + E log(E+1))$ |
+| Algoritmos comparables con garantías | Funcional | [src/solver.py](../src/solver.py) | Greedy Opt. $O((V+E)\log V)$ vs. Matching Maximal $O(V+E)$ |
 | Mecanismo de referencia exacto escalable | Funcional | [src/solver.py](../src/solver.py) | ILP (PuLP) y Branch & Bound podado por cota de matching |
 | Instancia real masiva de Internet | Funcional | [data/instances/real/](../data/instances/real/) | Stanford SNAP AS-733 (6.4k) y CAIDA BGP (26.4k) |
 | Interfaz Gráfica interactiva con soporte de escala | Funcional | [gui.py](../gui.py), [src/gui_app.py](../src/gui_app.py) | Canvas interactivo con Zoom/Pan, multi-escala y threading |

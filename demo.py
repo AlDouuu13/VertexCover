@@ -10,7 +10,7 @@ Permite:
      o generar grafos sintéticos aleatorios (Erdos-Renyi o Barabasi-Albert).
   3. Ejecutar algoritmos de cobertura:
      - greedy_fast (Optimizado O((V+E) log V))
-     - matching (2-aproximación O(V + E log(E+1)))
+     - matching (2-aproximación O(V+E))
      - ilp (Exacto por programación lineal entera PuLP)
      - exact (Fuerza bruta |V| <= 20)
      - all (Comparativa completa)
@@ -32,16 +32,20 @@ from src.verify import is_vertex_cover, approximation_ratio, uncovered_edges
 ALGORITHMS = {
     "greedy_fast": ("Greedy Optimizado (Heap O((V+E)log V))", "greedy_degree_vertex_cover_optimized"),
     "greedy": ("Greedy por grado (O(V*E))", "greedy_degree_vertex_cover"),
-    "matching": ("Matching maximal (2-aprox O(V + E log(E+1)))", "maximal_matching_vertex_cover"),
+    "matching": ("Matching maximal (2-aprox O(V+E))", "maximal_matching_vertex_cover"),
     "ilp": ("Exacto ILP (PuLP Branch&Bound)", "exact_vertex_cover_ilp"),
     "exact": ("Exacto (fuerza bruta O(2^V))", "exact_vertex_cover_bruteforce"),
 }
 
 
 def run_algorithm(solver: VertexCoverSolver, key: str):
-    name = {"exact": "bruteforce", "greedy": "greedy_legacy"}.get(key, key)
-    result = solver.solve(name)
-    return ALGORITHMS[key][0], result["cover"], result["time_ms"] / 1000
+    label, method_name = ALGORITHMS[key]
+    method = getattr(solver, method_name)
+    start = time.perf_counter()
+    res = method()
+    elapsed = time.perf_counter() - start
+    cover = res[0] if isinstance(res, tuple) else res
+    return label, cover, elapsed
 
 
 def main():
@@ -83,16 +87,11 @@ def main():
             sys.exit(1)
         origin = f"instancia '{args.instance}'"
     elif args.random:
-        n, p = args.random
-        if not args.random[0].is_integer() or n < 0 or not 0 <= p <= 1:
-            parser.error("Se requiere N entero no negativo y P entre 0 y 1.")
-        n = int(n)
+        n, p = int(args.random[0]), float(args.random[1])
         graph = Graph.random_graph(n=n, p=p, seed=args.seed)
         origin = f"grafo aleatorio Erdos-Renyi G({n}, {p}), seed={args.seed}"
     elif args.barabasi:
         n, m = args.barabasi[0], args.barabasi[1]
-        if not 1 <= m < n:
-            parser.error("Se requiere 1 <= M < N.")
         graph = Graph.barabasi_albert(n=n, m=m, seed=args.seed)
         origin = f"red backbone Barabási-Albert (|V|={n}, m={m}), seed={args.seed}"
     else:
@@ -128,7 +127,7 @@ def main():
             label, cover, elapsed = run_algorithm(solver, key)
         except Exception as e:
             print(f"[{ALGORITHMS[key][0]}] error: {e}")
-            sys.exit(1)
+            continue
 
         valid = is_vertex_cover(graph, cover)
         results[key] = (label, cover, elapsed, valid)
@@ -140,13 +139,13 @@ def main():
         print(f"  Routers IDS seleccionados (|C|): {len(cover):,} ({(len(cover)/max(1, graph.num_vertices())*100.0):.2f}% de la red)")
         print(f"  Muestra de routers: {sample_str}")
         print(f"  Válida (100% enlaces cubiertos): {'SÍ' if valid else 'NO'}")
-        print(f"  Tiempo transcurrido: {elapsed * 1000.0:.3f} ms")
+        print(f"  Tiempo CPU: {elapsed * 1000.0:.3f} ms")
         print()
 
     # Comparativa de ratios
     opt_key = "ilp" if "ilp" in results else ("exact" if "exact" in results else None)
-    if opt_key or graph.num_vertices() <= 20:
-        optimal_size = len(results[opt_key][1]) if opt_key else len(solver.exact_vertex_cover_bruteforce())
+    if opt_key:
+        optimal_size = len(results[opt_key][1])
         print("Ratios de aproximación frente al óptimo:")
         for key, (label, cover, _, _) in results.items():
             if key == opt_key:

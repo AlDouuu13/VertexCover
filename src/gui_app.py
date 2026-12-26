@@ -28,14 +28,47 @@ import math
 import os
 import threading
 import time
+import subprocess
+import sys
+from tkinter.scrolledtext import ScrolledText
+
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
-from .gui_avances import VerificacionAvances
 from .graph import Graph
 from .solver import VertexCoverSolver
 from .verify import is_vertex_cover, coverage_statistics
+
+
+PALETTE = {
+    # Fondos (gris azulado profundo, más suave que negro puro)
+    "bg":             "#1e2029",
+    "sidebar":        "#252836",
+    "card":           "#2d3142",
+    "canvas_bg":      "#181a22",
+    "grid":           "#212433",
+    "border":         "#383c54",
+
+    # Textos (crema/azul pastel para no encandilar)
+    "text":           "#d8dee9",
+    "text_dim":       "#aeb8c9",
+    "muted":          "#6c768f",
+
+    # Acentos pastel (desaturados y suaves)
+    "accent":         "#8fa8d8",  # azul lavanda suave
+    "accent_hover":   "#a3c4d9",  # cian empolvado
+    "success":        "#98c39a",  # verde salvia (IDS)
+    "danger":         "#d98c8c",  # rojo coral suave (sin cubrir)
+    "selected":       "#e0b08a",  # melocotón suave
+    "hover":          "#b59cd4",  # lavanda suave
+
+    # Nodos y enlaces
+    "node":           "#85b8cb",  # cian desaturado
+    "node_outline":   "#4a6b78",
+    "edge_covered":   "#4c5468",  # gris azulado (ya no invisible)
+    "edge_uncovered": "#d98c8c",  # coral suave
+}
 
 
 class InteractiveGraphCanvas(tk.Canvas):
@@ -45,7 +78,7 @@ class InteractiveGraphCanvas(tk.Canvas):
     """
 
     def __init__(self, parent, **kwargs):
-        super().__init__(parent, bg="#16161e", highlightthickness=0, **kwargs)
+        super().__init__(parent, bg=PALETTE["canvas_bg"], highlightthickness=0, **kwargs)
         self.node_positions: dict = {}  # {node: (x, y)} en coordenadas lógicas
         self.node_degrees: dict = {}
         self.cover_nodes: set = set()
@@ -71,6 +104,7 @@ class InteractiveGraphCanvas(tk.Canvas):
         self.bind("<Button-5>", lambda event: self._zoom(0.85, event.x, event.y))
 
         self.on_node_selected_callback = None
+        self._drag_moved = False
 
     def set_data(self, graph: Graph, cover: set | None = None, positions: dict | None = None):
         """Carga los datos del grafo y calcula o asigna coordenadas."""
@@ -86,6 +120,15 @@ class InteractiveGraphCanvas(tk.Canvas):
         self.selected_node = None
         self.hovered_node = None
         self.reset_view()
+
+    def update_cover(self, cover: set | None):
+        """Actualiza solo la cobertura pintada, sin recalcular layout ni vista."""
+        self.cover_nodes = set(cover) if cover else set()
+        self.redraw()
+
+    def set_positions(self, positions: dict):
+        """Reutiliza posiciones cacheadas (evita recalcular layout)."""
+        self.node_positions = dict(positions)
 
     def _compute_layout(self, graph: Graph) -> dict:
         """
@@ -193,10 +236,12 @@ class InteractiveGraphCanvas(tk.Canvas):
         span_x = max(20.0, max_x - min_x)
         span_y = max(20.0, max_y - min_y)
 
-        margin = 60.0
+        margin = 60.0 if len(self.node_positions) > 30 else 90.0
         scale_x = (w - 2 * margin) / span_x
         scale_y = (h - 2 * margin) / span_y
-        self.scale_factor = min(scale_x, scale_y, 2.5)
+        # Permitir más zoom en grafos pequeños para que no queden diminutos
+        max_scale = 4.5 if len(self.node_positions) <= 30 else 2.5
+        self.scale_factor = min(scale_x, scale_y, max_scale)
 
         mid_x = (min_x + max_x) / 2.0
         mid_y = (min_y + max_y) / 2.0
@@ -212,11 +257,28 @@ class InteractiveGraphCanvas(tk.Canvas):
         return ((sx - self.offset_x) / self.scale_factor, (sy - self.offset_y) / self.scale_factor)
 
     def redraw(self):
-        """Redibuja todos los elementos con estilo cyber-blue y estados de IDS."""
+        """Redibuja todos los elementos con paleta pastel oscuro y estados de IDS."""
         self.delete("all")
 
         w = self.winfo_width()
         h = self.winfo_height()
+
+        # Paleta pastel oscuro sofisticada
+        CANVAS_BG = "#181a22"
+        GRID_COLOR = "#212433"
+        EDGE_COVERED = "#4c5468"
+        EDGE_UNCOVERED = "#d98c8c"
+        NODE_IDS = "#98c39a"
+        NODE_IDS_OUTLINE = "#6b8f6d"
+        NODE_REGULAR = "#85b8cb"
+        NODE_REGULAR_OUTLINE = "#4a6b78"
+        NODE_SELECTED = "#e0b08a"
+        NODE_HOVER = "#b59cd4"
+        TEXT_MAIN = "#d8dee9"
+        TEXT_MUTED = "#6c768f"
+        TEXT_DARK = "#181a22"
+
+        self.configure(bg=CANVAS_BG)
 
         # Cuadrícula de fondo sutil
         grid_step = int(60 * self.scale_factor)
@@ -224,15 +286,15 @@ class InteractiveGraphCanvas(tk.Canvas):
             ox = int(self.offset_x % grid_step)
             oy = int(self.offset_y % grid_step)
             for x in range(ox, w, grid_step):
-                self.create_line(x, 0, x, h, fill="#1a1c29", width=1)
+                self.create_line(x, 0, x, h, fill=GRID_COLOR, width=1)
             for y in range(oy, h, grid_step):
-                self.create_line(0, y, w, y, fill="#1a1c29", width=1)
+                self.create_line(0, y, w, y, fill=GRID_COLOR, width=1)
 
         if not self.node_positions:
             self.create_text(
                 w / 2, h / 2,
                 text="No hay grafo cargado para visualizar.",
-                fill="#565f89", font=("Segoe UI", 12, "italic")
+                fill=TEXT_MUTED, font=("Segoe UI", 12, "italic")
             )
             return
 
@@ -243,7 +305,7 @@ class InteractiveGraphCanvas(tk.Canvas):
                 x2, y2 = self._world_to_screen(*self.node_positions[v])
 
                 is_covered = (u in self.cover_nodes) or (v in self.cover_nodes)
-                edge_color = "#3b4261" if is_covered else "#f7768e"
+                edge_color = EDGE_COVERED if is_covered else EDGE_UNCOVERED
                 edge_width = 1.8 if is_covered else 2.5
                 self.create_line(x1, y1, x2, y2, fill=edge_color, width=edge_width)
 
@@ -266,17 +328,17 @@ class InteractiveGraphCanvas(tk.Canvas):
 
             # Selección de color
             if is_selected:
-                fill_color = "#ff9e64"  # Naranja destacado
+                fill_color = NODE_SELECTED
                 outline_color = "#ffffff"
             elif is_hovered:
-                fill_color = "#bb9af7"  # Púrpura hover
+                fill_color = NODE_HOVER
                 outline_color = "#ffffff"
             elif is_ids:
-                fill_color = "#9ece6a"  # Verde esmeralda IDS ACTIVO
-                outline_color = "#10b981"
+                fill_color = NODE_IDS
+                outline_color = NODE_IDS_OUTLINE
             else:
-                fill_color = "#2ac3de"  # Cian router regular
-                outline_color = "#1d3b53"
+                fill_color = NODE_REGULAR
+                outline_color = NODE_REGULAR_OUTLINE
 
             # Círculo del nodo
             self.create_oval(
@@ -290,47 +352,98 @@ class InteractiveGraphCanvas(tk.Canvas):
                 lbl = str(node)
                 if len(lbl) > 7:
                     lbl = lbl[:6] + "…"
-                text_color = "#0f141c" if (is_ids or is_selected) else "#ffffff"
+
+                # Tamaño adaptativo: más grande si hay pocos nodos
+                font_size = 10 if n_nodes <= 40 else 9 if n_nodes <= 120 else 8
+                font_weight = "bold"
+
+                # Halo oscuro sutil detrás para separar del nodo y de las aristas
+                self.create_text(
+                    sx + 1, sy + 1,
+                    text=lbl,
+                    fill="#0d0f16",
+                    font=("Segoe UI", font_size, font_weight),
+                    tags=("node_label_shadow", str(node))
+                )
                 self.create_text(
                     sx, sy,
                     text=lbl,
-                    fill=text_color,
-                    font=("Segoe UI", 8, "bold" if is_ids else "normal")
+                    fill="#11131a",  # texto oscuro casi negro (máximo contraste sobre pastel)
+                    font=("Segoe UI", font_size, font_weight),
+                    tags=("node_label", str(node))
                 )
 
         # Leyenda en esquina inferior
         self._draw_legend(w, h)
 
     def _draw_legend(self, w: int, h: int):
-        lx, ly = 15, h - 85
-        self.create_rectangle(lx, ly, lx + 230, ly + 72, fill="#1f2335", outline="#292e42", width=1)
-        # Elemento 1: IDS Router
-        self.create_oval(lx + 12, ly + 14, lx + 24, ly + 26, fill="#9ece6a", outline="#10b981", width=1.5)
-        self.create_text(lx + 32, ly + 20, anchor="w", text="Router con IDS (Cobertura)", fill="#c0caf5", font=("Segoe UI", 8, "bold"))
-        # Elemento 2: Router Regular
-        self.create_oval(lx + 12, ly + 36, lx + 24, ly + 48, fill="#2ac3de", outline="#1d3b53", width=1.5)
-        self.create_text(lx + 32, ly + 42, anchor="w", text="Router Regular (Monitoreado)", fill="#a9b1d6", font=("Segoe UI", 8))
-        # Elemento 3: Enlace Protegido
-        self.create_line(lx + 12, ly + 58, lx + 24, ly + 58, fill="#3b4261", width=2.5)
-        self.create_text(lx + 32, ly + 58, anchor="w", text="Enlace físico cubierto", fill="#7aa2f7", font=("Segoe UI", 8))
+        node_items = [
+            ("#9ece6a", "#10b981", "Router con IDS (Cobertura)"),
+            ("#2ac3de", "#1d3b53", "Router Regular (Monitoreado)"),
+            ("#ff9e64", "#ffffff", "Router seleccionado"),
+            ("#bb9af7", "#ffffff", "Router bajo cursor (hover)"),
+        ]
+        edge_items = [
+            ("#4c566a", "Enlace cubierto"),
+            ("#f7768e", "Enlace SIN cubrir"),
+        ]
+
+        lx = 15
+        box_w = 250
+        header_h = 26
+        row_h = 18
+        pad_bottom = 10
+        box_h = header_h + len(node_items) * row_h + len(edge_items) * row_h + pad_bottom
+        ly = max(10, h - box_h - 20)  # 20 px de margen inferior
+
+        # Fondo del recuadro (ahora cubre todos los ítems)
+        self.create_rectangle(lx, ly, lx + box_w, ly + box_h, fill="#1f2335", outline="#292e42", width=1)
+        self.create_text(lx + 10, ly + 12, anchor="w", text="Leyenda", fill="#7aa2f7", font=("Segoe UI", 8, "bold"))
+
+        y = ly + header_h
+        for fill, outline, label in node_items:
+            self.create_oval(lx + 12, y, lx + 24, y + 12, fill=fill, outline=outline, width=1.5)
+            self.create_text(lx + 32, y + 6, anchor="w", text=label, fill="#c0caf5", font=("Segoe UI", 8))
+            y += row_h
+
+        for color, label in edge_items:
+            self.create_line(lx + 10, y + 6, lx + 26, y + 6, fill=color, width=2.5)
+            self.create_text(lx + 32, y + 6, anchor="w", text=label, fill="#c0caf5", font=("Segoe UI", 8))
+            y += row_h
 
     # ---------- Eventos de Navegación e Inspección ----------
     def _on_mouse_press(self, event):
         self._drag_start_x = event.x
         self._drag_start_y = event.y
-        self._check_node_click(event.x, event.y)
+        self._drag_moved = False
 
     def _on_mouse_drag(self, event):
         dx = event.x - self._drag_start_x
         dy = event.y - self._drag_start_y
+        if abs(dx) + abs(dy) > 2:
+            self._drag_moved = True
         self.offset_x += dx
         self.offset_y += dy
         self._drag_start_x = event.x
         self._drag_start_y = event.y
-        self.redraw()
+        self.move("all", dx, dy)  # pan fluido sin recrear items
 
     def _on_mouse_release(self, event):
-        pass
+        if not self._drag_moved:
+            node = self._find_node_at(event.x, event.y)
+            if node is not None:
+                self.selected_node = node
+                self.redraw()
+                if self.on_node_selected_callback:
+                    self.on_node_selected_callback(node)
+            else:
+                if self.selected_node is not None:
+                    self.selected_node = None
+                    self.redraw()
+                    if self.on_node_selected_callback:
+                        self.on_node_selected_callback(None)
+        else:
+            self.redraw()  # redibuja grid/leyenda tras pan
 
     def _zoom(self, factor: float, center_x: float, center_y: float):
         new_scale = max(0.08, min(15.0, self.scale_factor * factor))
@@ -353,9 +466,12 @@ class InteractiveGraphCanvas(tk.Canvas):
             self.redraw()
 
     def _find_node_at(self, sx: float, sy: float):
+        n_nodes = len(self.node_positions)
+        base_r = 7.0 if n_nodes > 100 else 11.0
         for node, coords in self.node_positions.items():
             nx, ny = self._world_to_screen(*coords)
-            r = 14.0
+            deg = self.node_degrees.get(node, 0)
+            r = (base_r + min(6.0, math.sqrt(deg) * 1.2) + 4.0) * max(0.5, self.scale_factor)
             if (sx - nx) ** 2 + (sy - ny) ** 2 <= r * r:
                 return node
         return None
@@ -374,7 +490,7 @@ class VertexCoverGUI:
 
     def __init__(self, root: tk.Tk):
         self.root = root
-        self.root.title("Vertex Cover IDS Placement — Optimizador de Redes (Entrega 2)")
+        self.root.title("Vertex Cover — Optimizador de Redes (Entrega Final)")
         self.root.geometry("1280x820")
         self.root.minsize(1050, 700)
         self.root.configure(bg="#1a1b26")
@@ -384,6 +500,11 @@ class VertexCoverGUI:
         self.active_cover = set()
         self.last_results: dict[str, dict] = {}
         self.is_busy = False
+        self._slider_job = None
+        self._load_token = 0
+        self._run_token = 0
+        self.show_alg_var = tk.StringVar(value="")
+        self.search_var = tk.StringVar(value="")
 
         self._configure_styles()
         self._build_layout()
@@ -425,17 +546,79 @@ class VertexCoverGUI:
         style.configure("Treeview.Heading", background="#292e42", foreground="#7aa2f7", font=("Segoe UI", 9, "bold"))
         style.map("Treeview", background=[("selected", "#3d59a1")])
 
+        style.configure("TCombobox",
+                    fieldbackground="#1f2335",
+                    background="#3b4261",
+                    foreground="#c0caf5",
+                    arrowcolor="#c0caf5",
+                    selectbackground="#1f2335",
+                    selectforeground="#c0caf5")
+        
+        style.map("TCombobox",
+                  fieldbackground=[("readonly", "#1f2335"), ("disabled", "#1a1b26")],
+                  foreground=[("readonly", "#c0caf5"), ("disabled", "#565f89")],
+                  selectbackground=[("readonly", "#1f2335")],
+                  selectforeground=[("readonly", "#c0caf5")],
+                  background=[("active", "#7aa2f7"), ("readonly", "#3b4261")])
+
+        # Lista desplegable del combobox (se dibuja como Tk Listbox aparte)
+        self.root.option_add("*TCombobox*Listbox.background", "#1f2335")
+        self.root.option_add("*TCombobox*Listbox.foreground", "#c0caf5")
+        self.root.option_add("*TCombobox*Listbox.selectBackground", "#7aa2f7")
+        self.root.option_add("*TCombobox*Listbox.selectForeground", "#1a1b26")
+        self.root.option_add("*TCombobox*Listbox.font", ("Segoe UI", 9))
+
+        style.configure("Horizontal.TScale",
+                background="#24283b",
+                troughcolor="#1f2335",
+                bordercolor="#292e42",
+                lightcolor="#7aa2f7",
+                darkcolor="#3b4261")
+        style.map("Horizontal.TScale",
+                  background=[("active", "#24283b")])
+
+        style.configure("TRadiobutton",
+                background="#24283b",
+                foreground="#c0caf5",
+                indicatorcolor="#1f2335",
+                font=("Segoe UI", 9))
+        style.map("TRadiobutton",
+                  background=[("active", "#24283b")],
+                  foreground=[("active", "#7aa2f7")],
+                  indicatorcolor=[("selected", "#7aa2f7"), ("!selected", "#1f2335")])
+
+        style.configure("Dark.TEntry",
+                        fieldbackground="#252836",
+                        background="#252836",
+                        foreground="#e8dcc8",
+                        insertcolor="#e8dcc8",
+                        bordercolor="#383c54",
+                        lightcolor="#383c54",
+                        darkcolor="#383c54",
+                        padding=4)
+        style.map("Dark.TEntry",
+                  fieldbackground=[("focus", "#2d3142"), ("!focus", "#252836")],
+                  foreground=[("focus", "#ffffff"), ("!focus", "#e8dcc8")],
+                  selectbackground=[("focus", "#8fa8d8")],
+                  selectforeground=[("focus", "#181a22")],
+                  insertcolor=[("focus", "#ffffff"), ("!focus", "#e8dcc8")])
+
+        # También aplica el tema oscuro a los Entry del Combobox y al Combobox de búsqueda
+        self.root.option_add("*TEntry*background", "#252836")
+        self.root.option_add("*TEntry*foreground", "#e8dcc8")
+        self.root.option_add("*TEntry*insertBackground", "#e8dcc8")
+
     def _build_layout(self):
         # 1. Cabecera superior (Header & KPI cards)
         header_frame = ttk.Frame(self.root, padding=12)
         header_frame.pack(fill="x", side="top")
 
-        title_lbl = ttk.Label(header_frame, text="🛡️ Vertex Cover IDS Placement", style="Header.TLabel")
+        title_lbl = ttk.Label(header_frame, text="◆ Vertex Cover IDS Placement", style="Header.TLabel")
         title_lbl.pack(side="left", padx=5)
 
         subtitle_lbl = ttk.Label(
             header_frame,
-            text="Optimizador de Ubicación de Sistemas de Detección de Intrusos en Redes | Entrega 2",
+            text="Optimizador de Ubicación de Sistemas de Detección de Intrusos en Redes | Entrega Final",
             foreground="#565f89", font=("Segoe UI", 9)
         )
         subtitle_lbl.pack(side="left", padx=10, pady=(4, 0))
@@ -478,15 +661,23 @@ class VertexCoverGUI:
         tab_metrics = ttk.Frame(self.notebook, padding=12)
         self.notebook.add(tab_metrics, text="📊 Análisis Estructural & Métricas")
         self._build_metrics_tab(tab_metrics)
-        self.avances = VerificacionAvances(self.notebook)
-        self.notebook.add(self.avances, text="Avances 8–10")
+
+        # Tab 4: Resultados / Routers IDS seleccionados
+        tab_results = ttk.Frame(self.notebook, padding=12)
+        self.notebook.add(tab_results, text="📋 Resultados / Routers IDS")
+        self._build_results_tab(tab_results)
+
+        # Tab 5: Verificación formal
+        tab_verify = ttk.Frame(self.notebook, padding=12)
+        self.notebook.add(tab_verify, text="🛡️ Verificación")
+        self._build_verify_tab(tab_verify)
 
         # 3. Barra de Estado Inferior
-        self.status_bar = ttk.Frame(self.root, padding=(12, 4))
+        self.status_bar = ttk.Frame(self.root, padding=(12, 6, 12, 8))
         self.status_bar.pack(fill="x", side="bottom")
 
         self.status_label = ttk.Label(self.status_bar, text="Listo.", foreground="#7aa2f7")
-        self.status_label.pack(side="left")
+        self.status_label.pack(side="left", pady=2)
 
         self.progress_bar = ttk.Progressbar(self.status_bar, mode="indeterminate", length=180)
 
@@ -561,7 +752,7 @@ class VertexCoverGUI:
         btn_matching = ttk.Button(c3, text="▶ 2-Aprox. Matching Maximal", style="Primary.TButton", command=lambda: self._run_solver("matching"))
         btn_matching.pack(fill="x", pady=3)
 
-        self.btn_ilp = ttk.Button(c3, text="▶ Exacto (HiGHS / Branch & Bound)", command=lambda: self._run_solver("ilp"))
+        self.btn_ilp = ttk.Button(c3, text="▶ Exacto ILP (PuLP / CBC)", command=lambda: self._run_solver("ilp"))
         self.btn_ilp.pack(fill="x", pady=3)
 
         self.btn_bruteforce = ttk.Button(c3, text="▶ Exacto Fuerza Bruta (|V|≤20)", command=lambda: self._run_solver("bruteforce"))
@@ -592,21 +783,34 @@ class VertexCoverGUI:
         btn_exp_csv.pack(fill="x", pady=2)
 
     def _build_topology_tab(self, parent):
-        # Canvas interactivo
-        self.canvas = InteractiveGraphCanvas(parent)
-        self.canvas.on_node_selected_callback = self._on_node_inspected
-
-        # Barra superior con controles de vista
         top_ctrl = ttk.Frame(parent, padding=(8, 6))
         top_ctrl.pack(fill="x", side="top")
 
-        ttk.Button(top_ctrl, text="🔍+ Acercar", width=12, command=lambda: self.canvas._zoom(1.25, self.canvas.winfo_width()/2, self.canvas.winfo_height()/2)).pack(side="left", padx=2)
-        ttk.Button(top_ctrl, text="🔍- Alejar", width=12, command=lambda: self.canvas._zoom(0.8, self.canvas.winfo_width()/2, self.canvas.winfo_height()/2)).pack(side="left", padx=2)
-        ttk.Button(top_ctrl, text="🎯 Centrar Vista", width=14, command=lambda: self.canvas.reset_view()).pack(side="left", padx=2)
+        ttk.Button(top_ctrl, text="🔍+", width=6,
+                    command=lambda: self.canvas._zoom(1.25, self.canvas.winfo_width()/2, self.canvas.winfo_height()/2)).pack(side="left", padx=2)
+        ttk.Button(top_ctrl, text="🔍-", width=6,
+                    command=lambda: self.canvas._zoom(0.8, self.canvas.winfo_width()/2, self.canvas.winfo_height()/2)).pack(side="left", padx=2)
+        ttk.Button(top_ctrl, text="🎯 Centrar", width=10,
+                    command=lambda: self.canvas.reset_view()).pack(side="left", padx=2)
+
+        ttk.Label(top_ctrl, text="Buscar router:").pack(side="left", padx=(12, 4))
+        search_entry = ttk.Entry(top_ctrl, textvariable=self.search_var, width=14, style="Dark.TEntry")
+        search_entry.pack(side="left")
+        search_entry.bind("<Return>", lambda e: self._on_search_node())
+        ttk.Button(top_ctrl, text="Ir", width=4, command=self._on_search_node).pack(side="left", padx=2)
+
+        ttk.Label(top_ctrl, text="Solución en canvas:").pack(side="left", padx=(16, 4))
+        self.show_alg_combo = ttk.Combobox(top_ctrl, textvariable=self.show_alg_var,
+                                            state="readonly", width=18)
+        self.show_alg_combo.pack(side="left")
+        self.show_alg_combo.bind("<<ComboboxSelected>>", self._on_show_alg_changed)
 
         self.view_info_lbl = ttk.Label(top_ctrl, text="Visualizando: -", foreground="#7aa2f7")
         self.view_info_lbl.pack(side="right", padx=10)
 
+        self.canvas = InteractiveGraphCanvas(parent)
+        self.canvas.on_node_selected_callback = self._on_node_inspected
+        self.canvas.bind("<Configure>", lambda e: self.canvas.redraw())
         self.canvas.pack(fill="both", expand=True)
 
     def _build_compare_tab(self, parent):
@@ -617,7 +821,13 @@ class VertexCoverGUI:
         ).pack(anchor="w", pady=(0, 8))
 
         columns = ("alg", "size", "pct", "time", "mem", "valid", "ratio")
-        self.compare_tree = ttk.Treeview(parent, columns=columns, show="headings", height=10)
+        tree_frame = ttk.Frame(parent)
+        tree_frame.pack(fill="x", pady=6)
+
+        self.compare_tree = ttk.Treeview(tree_frame, columns=columns, show="headings", height=10)
+        ys = ttk.Scrollbar(tree_frame, orient="vertical", command=self.compare_tree.yview)
+        xs = ttk.Scrollbar(tree_frame, orient="horizontal", command=self.compare_tree.xview)
+        self.compare_tree.configure(yscroll=ys.set, xscroll=xs.set)
 
         self.compare_tree.heading("alg", text="Algoritmo / Estrategia")
         self.compare_tree.heading("size", text="Routers IDS (|C|)")
@@ -627,38 +837,360 @@ class VertexCoverGUI:
         self.compare_tree.heading("valid", text="100% Enlaces Cubiertos")
         self.compare_tree.heading("ratio", text="Ratio vs Óptimo")
 
-        self.compare_tree.column("alg", width=220, anchor="w")
-        self.compare_tree.column("size", width=120, anchor="center")
-        self.compare_tree.column("pct", width=100, anchor="center")
-        self.compare_tree.column("time", width=130, anchor="center")
-        self.compare_tree.column("mem", width=130, anchor="center")
-        self.compare_tree.column("valid", width=160, anchor="center")
-        self.compare_tree.column("ratio", width=120, anchor="center")
+        self.compare_tree.column("alg", width=230, anchor="w")
+        self.compare_tree.column("size", width=110, anchor="center")
+        self.compare_tree.column("pct", width=80, anchor="center")
+        self.compare_tree.column("time", width=110, anchor="center")
+        self.compare_tree.column("mem", width=120, anchor="center")
+        self.compare_tree.column("valid", width=140, anchor="center")
+        self.compare_tree.column("ratio", width=100, anchor="center")
 
-        self.compare_tree.pack(fill="x", pady=6)
+        self.compare_tree.pack(side="left", fill="both", expand=True)
+        ys.pack(side="right", fill="y")
+        xs.pack(side="bottom", fill="x")
 
-        # Gráfico comparativo de barras simple dibujado en Canvas
+        self.compare_tree.bind("<Double-1>", self._on_compare_row_activated)
+
         ttk.Label(parent, text="Comparativa Visual de Cardinalidad (|C|):", style="CardTitle.TLabel").pack(anchor="w", pady=(12, 4))
         self.bar_canvas = tk.Canvas(parent, height=180, bg="#16161e", highlightthickness=0)
         self.bar_canvas.pack(fill="both", expand=True, pady=6)
 
+    def _run_pytest_in_gui(self):
+        if self.is_busy:
+            return
+        self._set_status("Ejecutando pytest (65 tests)...", busy=True)
+        threading.Thread(target=self._worker_run_pytest, daemon=True).start()
+
+    def _worker_run_pytest(self):
+        try:
+            cmd = [sys.executable, "-m", "pytest", "tests/", "-v", "-W", "ignore::DeprecationWarning"]
+            proc = subprocess.run(
+                cmd,
+                cwd=Path.cwd(),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=300
+            )
+            output = proc.stdout + ("\n" + proc.stderr if proc.stderr else "")
+            ok = proc.returncode == 0
+            self.root.after(0, lambda: self._apply_pytest_result(output, ok))
+        except Exception as exc:
+            self.root.after(0, lambda: self._apply_pytest_result(f"Error ejecutando pytest:\n{exc}", False))
+
+    def _apply_pytest_result(self, output: str, ok: bool):
+        self.pytest_output.configure(state="normal")
+        self.pytest_output.delete("1.0", "end")
+        self.pytest_output.insert("1.0", output)
+        self.pytest_output.see("end")
+        self.pytest_output.configure(state="disabled")
+        if ok:
+            self._set_status("pytest: todos los tests pasaron ✅")
+        else:
+            self._set_status("pytest: algunos tests fallaron ❌")
+            
     def _build_metrics_tab(self, parent):
+        header = ttk.Frame(parent)
+        header.pack(fill="x", pady=(0, 8))
+        ttk.Label(
+            header,
+            text="Métricas Estructurales de la Red y Análisis de Eficiencia",
+            style="Header.TLabel"
+        ).pack(side="left")
+
+        ttk.Button(
+            header,
+            text="▶ Ejecutar pytest (65 tests)",
+            style="Success.TButton",
+            command=self._run_pytest_in_gui
+        ).pack(side="right")
+
+        paned = ttk.PanedWindow(parent, orient="vertical")
+        paned.pack(fill="both", expand=True)
+
+        # Panel superior: reporte de métricas
+        top_frame = ttk.Frame(paned)
+        paned.add(top_frame, weight=1)
+        self.metrics_text = tk.Text(
+            top_frame, bg="#16161e", fg="#c0caf5", font=("Consolas", 10),
+            relief="flat", padx=12, pady=12
+        )
+        self.metrics_text.pack(fill="both", expand=True)
+
+        # Panel inferior: salida de pytest
+        bottom_frame = ttk.Frame(paned)
+        paned.add(bottom_frame, weight=1)
+        self.pytest_output = ScrolledText(
+            bottom_frame, bg="#16161e", fg="#c0caf5", font=("Consolas", 9),
+            relief="flat", padx=10, pady=8, height=12
+        )
+        self.pytest_output.pack(fill="both", expand=True)
+        self.pytest_output.configure(state="disabled")
+
+    def _build_results_tab(self, parent):
         ttk.Label(
             parent,
-            text="Métricas Estructurales de la Red y Análisis de Eficiencia",
+            text="Routers Seleccionados para Instalación IDS por Estrategia",
             style="Header.TLabel"
         ).pack(anchor="w", pady=(0, 8))
 
-        self.metrics_text = tk.Text(parent, bg="#16161e", fg="#c0caf5", font=("Consolas", 10), relief="flat", padx=12, pady=12)
-        self.metrics_text.pack(fill="both", expand=True)
+        ctrl = ttk.Frame(parent)
+        ctrl.pack(fill="x", pady=(0, 8))
+
+        ttk.Label(ctrl, text="Algoritmo:").pack(side="left", padx=(0, 6))
+        self.results_alg_var = tk.StringVar(value="")
+        self.results_alg_combo = ttk.Combobox(
+            ctrl, textvariable=self.results_alg_var, state="readonly", width=24
+        )
+        self.results_alg_combo.pack(side="left")
+        self.results_alg_combo.bind("<<ComboboxSelected>>", self._on_results_alg_changed)
+
+        ttk.Button(ctrl, text="🎯 Resaltar en Canvas", command=self._highlight_results_in_canvas).pack(side="left", padx=(12, 4))
+        ttk.Button(ctrl, text="📄 Copiar lista", command=self._copy_results_list).pack(side="left", padx=4)
+        ttk.Button(ctrl, text="💾 Exportar .txt", command=self._export_results_txt).pack(side="left", padx=4)
+
+        self.results_summary_lbl = ttk.Label(parent, text="Ejecuta un algoritmo para ver los routers seleccionados.", foreground="#7aa2f7")
+        self.results_summary_lbl.pack(anchor="w", pady=(0, 6))
+
+        # Tabla: índice + router + grado + ¿es hub top?
+        cols = ("idx", "router", "degree")
+        frame = ttk.Frame(parent)
+        frame.pack(fill="both", expand=True)
+
+        self.results_tree = ttk.Treeview(frame, columns=cols, show="headings")
+        ys = ttk.Scrollbar(frame, orient="vertical", command=self.results_tree.yview)
+        xs = ttk.Scrollbar(frame, orient="horizontal", command=self.results_tree.xview)
+        self.results_tree.configure(yscroll=ys.set, xscroll=xs.set)
+
+        self.results_tree.heading("idx", text="#")
+        self.results_tree.heading("router", text="Router / Nodo (ID)")
+        self.results_tree.heading("degree", text="Grado en red")
+
+        self.results_tree.column("idx", width=70, anchor="center")
+        self.results_tree.column("router", width=260, anchor="w")
+        self.results_tree.column("degree", width=140, anchor="center")
+
+        self.results_tree.pack(side="left", fill="both", expand=True)
+        ys.pack(side="right", fill="y")
+        xs.pack(side="bottom", fill="x")
+
+    def _build_verify_tab(self, parent):
+        ttk.Label(
+            parent,
+            text="Verificación Formal de la Solución Activa (src/verify.py)",
+            style="Header.TLabel"
+        ).pack(anchor="w", pady=(0, 8))
+
+        ctrl = ttk.Frame(parent)
+        ctrl.pack(fill="x", pady=(0, 8))
+
+        ttk.Label(ctrl, text="Solución a verificar:").pack(side="left", padx=(0, 6))
+        self.verify_alg_var = tk.StringVar(value="")
+        self.verify_alg_combo = ttk.Combobox(
+            ctrl, textvariable=self.verify_alg_var, state="readonly", width=20
+        )
+        self.verify_alg_combo.pack(side="left")
+        self.verify_alg_combo.bind("<<ComboboxSelected>>", self._on_verify_alg_changed)
+
+        ttk.Button(ctrl, text="🔄 Re-verificar ahora", command=self._run_verification).pack(side="left", padx=(12, 4))
+        ttk.Button(ctrl, text="📄 Copiar reporte", command=self._copy_verify_report).pack(side="left", padx=4)
+
+        self.verify_verdict_lbl = ttk.Label(
+            parent, text="—", font=("Segoe UI", 14, "bold"), foreground="#7aa2f7"
+        )
+        self.verify_verdict_lbl.pack(anchor="w", pady=(4, 8))
+
+        self.verify_text = tk.Text(
+            parent, bg="#16161e", fg="#c0caf5", font=("Consolas", 10),
+            relief="flat", padx=12, pady=12
+        )
+        self.verify_text.pack(fill="both", expand=True)
+        self.verify_text.configure(state="disabled")
+
+    def _refresh_verify_tab(self, preserve_label: str | None = None):
+        display = {
+            "greedy_fast": "Greedy",
+            "matching": "Matching",
+            "ilp": "ILP",
+            "bruteforce": "F. Bruta",
+        }
+        values = [display.get(a, a) for a in self.last_results.keys()]
+        self._verify_alg_map = {display.get(a, a): a for a in self.last_results.keys()}
+        self.verify_alg_combo["values"] = values
+        if preserve_label and preserve_label in values:
+            self.verify_alg_var.set(preserve_label)
+        elif values and self.verify_alg_var.get() not in values:
+            self.verify_alg_var.set(values[0])
+        self._run_verification()
+
+    def _on_verify_alg_changed(self, _event=None):
+        label = self.verify_alg_var.get()
+        alg = getattr(self, "_verify_alg_map", {}).get(label, label)
+        if alg in self.last_results:
+            self.show_alg_var.set(label)
+            self._on_show_alg_changed()
+        self._run_verification()
+
+    def _run_verification(self):
+        self.verify_text.configure(state="normal")
+        self.verify_text.delete("1.0", "end")
+
+        label = self.verify_alg_var.get()
+        alg = getattr(self, "_verify_alg_map", {}).get(label, label)
+        g = self.current_graph
+
+        if alg not in self.last_results:
+            self.verify_verdict_lbl.config(text="Sin solución para verificar", foreground="#7aa2f7")
+            self.verify_text.insert("1.0", "Ejecuta un algoritmo en la pestaña Topología o Comparativa.\n")
+            self.verify_text.configure(state="disabled")
+            return
+
+        cover = self.last_results[alg]["cover"]
+        stats = coverage_statistics(g, cover)
+        valido = stats["is_valid"]
+
+        if valido:
+            self.verify_verdict_lbl.config(text="✅ COBERTURA VÁLIDA (100% de enlaces)", foreground="#98c39a")
+        else:
+            self.verify_verdict_lbl.config(text="❌ COBERTURA INCOMPLETA", foreground="#d98c8c")
+
+        lineas = [
+            f"Instancia            : {self.current_graph_name}",
+            f"Algoritmo            : {label}",
+            f"|V| routers          : {g.num_vertices():,}",
+            f"|E| enlaces          : {g.num_edges():,}",
+            f"|C| routers con IDS  : {stats['cover_size']:,} "
+            f"({stats['vertex_coverage_fraction']*100:.2f}% de la red)",
+            f"Enlaces cubiertos    : {stats['edge_coverage_pct']:.2f}%",
+            f"¿Cobertura válida?   : {'SÍ' if valido else 'NO'}",
+            "",
+        ]
+
+        if valido:
+            lineas.append("Todos los enlaces tienen al menos un extremo con IDS.")
+            lineas.append("Comprobación realizada con verify.is_vertex_cover() en O(V+E).")
+        else:
+            muestras = stats.get("uncovered_sample", [])
+            lineas.append(f"Enlaces SIN cubrir (muestra de {len(muestras)}):")
+            for u, v in muestras:
+                lineas.append(f"  - ({u}, {v})")
+
+        # Comparar con óptimo si existe
+        opt_size = None
+        if "ilp" in self.last_results:
+            opt_size = self.last_results["ilp"]["size"]
+        elif "bruteforce" in self.last_results:
+            opt_size = self.last_results["bruteforce"]["size"]
+        if opt_size:
+            ratio = stats["cover_size"] / opt_size if opt_size > 0 else 1.0
+            lineas.append("")
+            lineas.append(f"Óptimo conocido      : |C*| = {opt_size:,}")
+            lineas.append(f"Ratio |C| / |C*|     : {ratio:.3f}x")
+
+        self.verify_text.insert("1.0", "\n".join(lineas))
+        self.verify_text.configure(state="disabled")
+
+    def _copy_verify_report(self):
+        text = self.verify_text.get("1.0", "end").strip()
+        if not text:
+            return
+        self.root.clipboard_clear()
+        self.root.clipboard_append(text)
+        self._set_status("Reporte de verificación copiado al portapapeles.")
+
+    def _refresh_results_tab(self):
+        display = {
+            "greedy_fast": "Greedy",
+            "matching": "Matching",
+            "ilp": "ILP",
+            "bruteforce": "F. Bruta",
+        }
+        values = [display.get(a, a) for a in self.last_results.keys()]
+        self._results_alg_map = {display.get(a, a): a for a in self.last_results.keys()}
+        self.results_alg_combo["values"] = values
+
+        if values:
+            if self.results_alg_var.get() not in values:
+                self.results_alg_var.set(values[0])
+            self._on_results_alg_changed()
+        else:
+            self.results_alg_var.set("")
+            for item in self.results_tree.get_children():
+                self.results_tree.delete(item)
+            self.results_summary_lbl.config(text="Ejecuta un algoritmo para ver los routers seleccionados.")
+
+    def _on_results_alg_changed(self, _event=None):
+        label = self.results_alg_var.get()
+        alg = getattr(self, "_results_alg_map", {}).get(label, label)
+        if alg not in self.last_results:
+            return
+        res = self.last_results[alg]
+        cover = res["cover"]
+        g = self.current_graph
+        n_v = g.num_vertices()
+        c_size = len(cover)
+        pct = (c_size / n_v * 100.0) if n_v > 0 else 0.0
+
+        self.results_summary_lbl.config(
+            text=f"{label}: |C| = {c_size:,} routers ({pct:.1f}% de la red) · Tiempo: {res['time_ms']:.2f} ms · Válido: {res['is_valid']}"
+        )
+
+        for item in self.results_tree.get_children():
+            self.results_tree.delete(item)
+
+        ordered = sorted(cover, key=lambda v: (-g.degree(v), str(v)))
+        for i, node in enumerate(ordered, start=1):
+            deg = g.degree(node) if node in g.vertices else 0
+            self.results_tree.insert("", "end", values=(i, str(node), deg))
+
+    def _highlight_results_in_canvas(self):
+        label = self.results_alg_var.get()
+        alg = getattr(self, "_results_alg_map", {}).get(label, label)
+        if alg not in self.last_results:
+            return
+        self.active_cover = self.last_results[alg]["cover"]
+        sub_cover = self.active_cover.intersection(set(self.canvas.node_positions.keys()))
+        self.canvas.update_cover(sub_cover)
+        self.notebook.select(0)
+        self._set_status(f"Resaltando en canvas la solución de {label} (|C|={len(self.active_cover):,}).")
+
+    def _copy_results_list(self):
+        label = self.results_alg_var.get()
+        alg = getattr(self, "_results_alg_map", {}).get(label, label)
+        if alg not in self.last_results:
+            return
+        cover = sorted(self.last_results[alg]["cover"], key=lambda v: (-self.current_graph.degree(v), str(v)))
+        text = ", ".join(map(str, cover))
+        self.root.clipboard_clear()
+        self.root.clipboard_append(text)
+        self._set_status(f"Lista de {len(cover):,} routers copiada al portapapeles.")
+
+    def _export_results_txt(self):
+        label = self.results_alg_var.get()
+        alg = getattr(self, "_results_alg_map", {}).get(label, label)
+        if alg not in self.last_results:
+            messagebox.showinfo("Exportar", "No hay resultados para exportar.")
+            return
+        fpath = filedialog.asksaveasfilename(defaultextension=".txt", filetypes=[("Texto", "*.txt")])
+        if not fpath:
+            return
+        cover = sorted(self.last_results[alg]["cover"], key=lambda v: (-self.current_graph.degree(v), str(v)))
+        lines = [f"# Instancia: {self.current_graph_name}",
+                 f"# Algoritmo: {label}",
+                 f"# |C| = {len(cover)}",
+                 ""]
+        lines.extend(str(v) for v in cover)
+        Path(fpath).write_text("\n".join(lines), encoding="utf-8")
+        messagebox.showinfo("Exportado", f"Lista guardada en:\n{fpath}")
 
     # ---------- Gestión de Instancias ----------
     def _load_preset_list(self):
         presets = [
             ("example_small", "Mini-red didáctica (6 routers, Avance 1)"),
             ("network_backbone_18", "Red Backbone Barabási-Albert (18 routers, Avance 3)"),
-            ("as_oregon_real", "Internet Real: SNAP AS-733 Oregon (6,474 sistemas autónomos)"),
-            ("as_caida_real", "Internet Real: SNAP CAIDA BGP Core (26,475 sistemas autónomos)"),
+            ("as_oregon_real", "Internet Real: SNAP AS-733 Oregon (6,474 routers)"),
+            ("as_caida_real", "Internet Real: SNAP CAIDA BGP Core (26,475 routers)"),
         ]
         self.preset_map = {p[1]: p[0] for p in presets}
         self.preset_combo["values"] = [p[1] for p in presets]
@@ -671,10 +1203,12 @@ class VertexCoverGUI:
             self._load_preset(key)
 
     def _load_preset(self, key: str):
+        self._load_token += 1
+        token = self._load_token
         self._set_status(f"Cargando instancia '{key}'...", busy=True)
-        threading.Thread(target=self._worker_load_preset, args=(key,), daemon=True).start()
+        threading.Thread(target=self._worker_load_preset, args=(key, token), daemon=True).start()
 
-    def _worker_load_preset(self, key: str):
+    def _worker_load_preset(self, key: str, token: int):
         try:
             if key == "example_small":
                 p = Path("data/instances/example_small.json")
@@ -689,17 +1223,20 @@ class VertexCoverGUI:
                 if not p.exists():
                     p = Path("data/instances/real/as20000102.txt.gz")
                 g = Graph.from_edge_list(p)
-                name = "SNAP AS-733 Oregon (6,474 sistemas autónomos)"
+                name = "SNAP AS-733 Oregon (6,474 routers)"
             elif key == "as_caida_real":
                 p = Path("data/instances/real/as-caida20071105.txt")
                 g = Graph.from_edge_list(p)
-                name = "SNAP CAIDA BGP (26,475 sistemas autónomos)"
+                name = "SNAP CAIDA BGP (26,475 routers)"
             else:
                 return
-
-            self.root.after(0, lambda: self._apply_loaded_graph(g, name))
+            if token != self._load_token:
+                return
+            self.root.after(0, lambda: self._apply_loaded_graph(g, name) if token == self._load_token else None)
         except Exception as e:
-            self.root.after(0, lambda msg=str(e): messagebox.showerror("Error al cargar", msg))
+            if token != self._load_token:
+                return
+            self.root.after(0, lambda: messagebox.showerror("Error al cargar", f"No se pudo cargar la instancia: {e}"))
             self.root.after(0, lambda: self._set_status("Error al cargar instancia."))
 
     def _open_file_dialog(self):
@@ -721,7 +1258,7 @@ class VertexCoverGUI:
             name = p.stem
             self.root.after(0, lambda: self._apply_loaded_graph(g, name))
         except Exception as e:
-            self.root.after(0, lambda msg=str(e): messagebox.showerror("Error", msg))
+            self.root.after(0, lambda: messagebox.showerror("Error", f"No se pudo abrir el archivo:\n{e}"))
             self.root.after(0, lambda: self._set_status("Error de carga."))
 
     def _apply_loaded_graph(self, g: Graph, name: str):
@@ -729,6 +1266,9 @@ class VertexCoverGUI:
         self.current_graph_name = name
         self.active_cover = set()
         self.last_results.clear()
+        self.inspector_label.config(text="Haga clic en cualquier router del canvas para inspeccionar sus conexiones y estado IDS.")
+        self.show_alg_var.set("")
+        self.show_alg_combo["values"] = []
 
         n_v = g.num_vertices()
         n_e = g.num_edges()
@@ -751,19 +1291,52 @@ class VertexCoverGUI:
             else:
                 self.btn_bruteforce.config(state="disabled")
 
+        self.root.update_idletasks()
         self._update_graph_view()
         self._update_metrics_tab()
         self._clear_compare_tab()
         self._set_status(f"Instancia '{name}' cargada exitosamente (|V|={n_v:,}, |E|={n_e:,}).")
 
+        self.last_results.clear()
+        self.results_alg_var.set("")
+        self.results_alg_combo["values"] = []
+        for item in self.results_tree.get_children():
+            self.results_tree.delete(item)
+        self.results_summary_lbl.config(text="Ejecuta un algoritmo para ver los routers seleccionados.")
+
+        self.verify_alg_var.set("")
+        self.verify_alg_combo["values"] = []
+        self.verify_verdict_lbl.config(text="—", foreground="#7aa2f7")
+        self.verify_text.configure(state="normal")
+        self.verify_text.delete("1.0", "end")
+        self.verify_text.insert("1.0", "Ejecuta un algoritmo para verificar su cobertura.\n")
+        self.verify_text.configure(state="disabled")
+
     def _on_hubs_slider_change(self, val):
         count = int(float(val))
         self.hubs_count_lbl.config(text=f"Hubs visibles: {count} routers")
         if self.view_mode_var.get() == "hubs":
-            self._update_graph_view()
+            if self._slider_job:
+                self.root.after_cancel(self._slider_job)
+            self._slider_job = self.root.after(120, self._apply_hubs_slider)
 
-    def _update_graph_view(self):
-        """Actualiza el subgrafo a mostrar en el canvas según el modo seleccionado."""
+    def _apply_hubs_slider(self):
+        self._slider_job = None
+        if self.view_mode_var.get() != "hubs":
+            return
+        g = self.current_graph
+        if g.num_vertices() == 0:
+            return
+
+        top_k = int(float(self.hubs_slider.get()))
+        sub_g = g.top_degree_subgraph(top_k=top_k)
+        info_text = f"Backbone Hubs (Top {sub_g.num_vertices()} routers, {sub_g.num_edges()} enlaces)"
+        self.view_info_lbl.config(text=info_text)
+
+        sub_cover = self.active_cover.intersection(sub_g.vertices) if self.active_cover else set()
+        self.canvas.set_data(sub_g, cover=sub_cover)
+
+    def _update_graph_view(self, reset_view: bool = True):
         g = self.current_graph
         if g.num_vertices() == 0:
             self.canvas.set_data(Graph())
@@ -781,14 +1354,13 @@ class VertexCoverGUI:
         elif mode == "ego":
             center = self.canvas.selected_node
             if center is None or center not in g.vertices:
-                # Tomar el router de mayor grado como predeterminado
                 center = max(g.vertices, key=lambda v: g.degree(v))
             sub_g = g.ego_subgraph(center, radius=1)
             info_text = f"Vecindario Local de Router {center} ({sub_g.num_vertices()} routers, {sub_g.num_edges()} enlaces)"
-        else:  # "hubs"
-            top_k = int(self.hubs_slider.get())
+        else:
+            top_k = int(float(self.hubs_slider.get()))
             sub_g = g.top_degree_subgraph(top_k=top_k)
-            info_text = f"Backbone Hubs (Top {sub_g.num_vertices()} routers por conectividad, {sub_g.num_edges()} enlaces)"
+            info_text = f"Backbone Hubs (Top {sub_g.num_vertices()} routers, {sub_g.num_edges()} enlaces)"
 
         self.view_info_lbl.config(text=info_text)
         sub_cover = self.active_cover.intersection(sub_g.vertices) if self.active_cover else set()
@@ -800,20 +1372,26 @@ class VertexCoverGUI:
             return
         alg_names = {
             "greedy_fast": "Greedy Optimizado O((V+E) log V)",
-            "matching": "2-Aproximación por Matching Maximal O(V + E log(E+1))",
+            "matching": "2-Aproximación por Matching Maximal O(V+E)",
             "ilp": "Exacto Óptimo ILP (PuLP Branch & Bound)",
             "bruteforce": "Exacto por Fuerza Bruta O(2^V)",
         }
+        self._run_token += 1
+        token = self._run_token
         self._set_status(f"Ejecutando {alg_names.get(algorithm, algorithm)}...", busy=True)
-        threading.Thread(target=self._worker_run_solver, args=(algorithm,), daemon=True).start()
+        threading.Thread(target=self._worker_run_solver, args=(algorithm, token), daemon=True).start()
 
-    def _worker_run_solver(self, algorithm: str):
+    def _worker_run_solver(self, algorithm: str, token: int):
         try:
             solver = VertexCoverSolver(self.current_graph)
             res = solver.solve(algorithm=algorithm, time_limit=30, max_vertices=20)
-            self.root.after(0, lambda: self._apply_solver_result(res))
+            if token != self._run_token:
+                return
+            self.root.after(0, lambda: self._apply_solver_result(res) if token == self._run_token else None)
         except Exception as e:
-            self.root.after(0, lambda msg=str(e): messagebox.showerror("Error en Algoritmo", msg))
+            if token != self._run_token:
+                return
+            self.root.after(0, lambda: messagebox.showerror("Error en Algoritmo", str(e)))
             self.root.after(0, lambda: self._set_status("Error en ejecución."))
 
     def _apply_solver_result(self, res: dict):
@@ -829,10 +1407,23 @@ class VertexCoverGUI:
         self.kpi_ids.config(text=f"{c_size:,} ({pct:.1f}%)")
         self.kpi_time.config(text=f"{res['time_ms']:.2f}")
 
-        # Actualizar visualización
-        self._update_graph_view()
+        display = {
+            "greedy_fast": "Greedy",
+            "matching": "Matching",
+            "ilp": "ILP",
+            "bruteforce": "F. Bruta",
+        }
+        self._refresh_show_alg_combo()
+        self.show_alg_var.set(display.get(alg, alg))
+
+        sub_cover = self.active_cover.intersection(set(self.canvas.node_positions.keys()))
+        self.canvas.update_cover(sub_cover)
+        self._refresh_results_tab()
+        self._refresh_verify_tab()
         self._update_compare_tab()
         self._update_metrics_tab()
+        self.results_alg_var.set(display.get(alg, alg))
+        self._on_results_alg_changed()
 
         self._set_status(
             f"Listo: {alg} finalizó en {res['time_ms']:.2f} ms con |C|={c_size:,} routers ({pct:.1f}% de red). Válido: {res['is_valid']}."
@@ -872,12 +1463,11 @@ class VertexCoverGUI:
 
             self.root.after(0, lambda: self._apply_all_results(results))
         except Exception as e:
-            self.root.after(0, lambda msg=str(e): messagebox.showerror("Error", msg))
+            self.root.after(0, lambda: messagebox.showerror("Error", str(e)))
             self.root.after(0, lambda: self._set_status("Error en comparativa."))
 
     def _apply_all_results(self, results: dict):
         self.last_results.update(results)
-        # Mostrar por defecto la solución del greedy
         if "greedy_fast" in results:
             self.active_cover = results["greedy_fast"]["cover"]
             c_size = len(self.active_cover)
@@ -886,12 +1476,85 @@ class VertexCoverGUI:
             self.kpi_ids.config(text=f"{c_size:,} ({pct:.1f}%)")
             self.kpi_time.config(text=f"{results['greedy_fast']['time_ms']:.2f}")
 
-        self._update_graph_view()
+        self._refresh_show_alg_combo()
+        self.show_alg_var.set("Greedy" if "greedy_fast" in results else "")
+
+        sub_cover = self.active_cover.intersection(set(self.canvas.node_positions.keys()))
+        self.canvas.update_cover(sub_cover)
+        self._refresh_results_tab()
+        self._refresh_verify_tab()
         self._update_compare_tab()
         self._update_metrics_tab()
-        self.notebook.select(1)  # Cambiar a la pestaña de comparativa
+        self.notebook.select(1)
         self._set_status("Comparativa multi-algoritmo completada con éxito.")
+    
+    def _refresh_show_alg_combo(self):
+        display = {
+            "greedy_fast": "Greedy",
+            "matching": "Matching",
+            "ilp": "ILP",
+            "bruteforce": "F. Bruta",
+        }
+        values = [display.get(a, a) for a in self.last_results.keys()]
+        self._show_alg_map = {display.get(a, a): a for a in self.last_results.keys()}
+        self.show_alg_combo["values"] = values
 
+    def _on_show_alg_changed(self, _event=None):
+        label = self.show_alg_var.get()
+        alg = getattr(self, "_show_alg_map", {}).get(label, label)
+        if alg not in self.last_results:
+            return
+        self.active_cover = self.last_results[alg]["cover"]
+        c_size = len(self.active_cover)
+        n_v = self.current_graph.num_vertices()
+        pct = (c_size / n_v * 100.0) if n_v > 0 else 0.0
+        self.kpi_ids.config(text=f"{c_size:,} ({pct:.1f}%)")
+        self.kpi_time.config(text=f"{self.last_results[alg]['time_ms']:.2f}")
+        sub_cover = self.active_cover.intersection(set(self.canvas.node_positions.keys()))
+        self.canvas.update_cover(sub_cover)
+        self._update_metrics_tab()
+        self._refresh_verify_tab(preserve_label=label)
+        self.view_info_lbl.config(text=f"{self.view_info_lbl.cget('text').split(' | ')[0]} | Mostrando: {label}")
+
+    def _on_compare_row_activated(self, event):
+        item = self.compare_tree.identify_row(event.y)
+        if not item:
+            return
+        alg = item  # usamos iid=alg
+        if alg not in self.last_results:
+            return
+        display = {
+            "greedy_fast": "Greedy",
+            "matching": "Matching",
+            "ilp": "ILP",
+            "bruteforce": "F. Bruta",
+        }
+        self.show_alg_var.set(display.get(alg, alg))
+        self._on_show_alg_changed()
+        self.notebook.select(0)
+
+    def _on_search_node(self):
+        text = self.search_var.get().strip()
+        if not text or not self.canvas.node_positions:
+            return
+        target = None
+        for node in self.canvas.node_positions:
+            if str(node) == text:
+                target = node
+                break
+        if target is None:
+            messagebox.showinfo("Buscar router", f"El router '{text}' no está visible en la vista actual.\nPrueba modo Backbone Hubs o Ego-Network.")
+            return
+        self.canvas.selected_node = target
+        # Centrar vista en el nodo
+        wx, wy = self.canvas.node_positions[target]
+        sx, sy = self.canvas._world_to_screen(wx, wy)
+        w = self.canvas.winfo_width()
+        h = self.canvas.winfo_height()
+        self.canvas.offset_x += (w / 2 - sx)
+        self.canvas.offset_y += (h / 2 - sy)
+        self.canvas.redraw()
+        self._on_node_inspected(target)
     # ---------- Pestañas de Resultados y Gráficos ----------
     def _clear_compare_tab(self):
         for item in self.compare_tree.get_children():
@@ -913,9 +1576,15 @@ class VertexCoverGUI:
         n_v = self.current_graph.num_vertices()
         display_names = {
             "greedy_fast": "Greedy Optimizado (Heap O((V+E)logV))",
-            "matching": "Matching Maximal (2-Aprox O(V + E log(E+1)))",
+            "matching": "Matching Maximal (2-Aprox O(V+E))",
             "ilp": "Exacto ILP (PuLP / Branch&Bound)",
             "bruteforce": "Exacto Fuerza Bruta (O(2^V))",
+        }
+        short_names = {
+            "greedy_fast": "Greedy",
+            "matching": "Matching",
+            "ilp": "ILP",
+            "bruteforce": "F. Bruta",
         }
 
         sizes = []
@@ -930,15 +1599,19 @@ class VertexCoverGUI:
             mem = f"{res['memory_peak_kb']:.1f} KB"
             val = "✅ SÍ (100%)" if res["is_valid"] else "❌ NO"
 
-            if opt_size is not None:
-                ratio = f"{(size / opt_size if opt_size else 1.0):.2f}x"
+            if opt_size and opt_size > 0:
+                ratio = f"{(size / opt_size):.2f}x"
+            elif alg == "matching":
+                ratio = "≤ 2.0x (teórico)"
+            elif alg in ("ilp", "bruteforce"):
+                ratio = "Referencia"
             else:
-                ratio = "Sin referencia exacta"
+                ratio = "—"
 
-            self.compare_tree.insert("", "end", values=(name, f"{size:,}", pct, t_ms, mem, val, ratio))
+            self.compare_tree.insert("", "end", iid=alg, values=(name, f"{size:,}", pct, t_ms, mem, val, ratio))
 
             sizes.append(size)
-            labels.append(alg)
+            labels.append(short_names.get(alg, alg))
             if alg == "greedy_fast":
                 colors.append("#7aa2f7")
             elif alg == "matching":
@@ -946,9 +1619,15 @@ class VertexCoverGUI:
             else:
                 colors.append("#9ece6a")
 
-        self._draw_bar_chart(sizes, labels, colors)
+        # Filas informativas de algoritmos no ejecutados
+        if n_v > 500 and "ilp" not in self.last_results:
+            self.compare_tree.insert("", "end", iid="ilp_na", values=("Exacto ILP (PuLP / Branch&Bound)", "—", "—", "—", "—", "No aplicable (|V|>500)", "—"))
+        if n_v > 20 and "bruteforce" not in self.last_results:
+            self.compare_tree.insert("", "end", iid="bf_na", values=("Exacto Fuerza Bruta (O(2^V))", "—", "—", "—", "—", "No aplicable (|V|>20)", "—"))
 
-    def _draw_bar_chart(self, values: list[int], labels: list[str], colors: list[str]):
+        self._draw_bar_chart(sizes, labels, colors, n_v)
+
+    def _draw_bar_chart(self, values: list[int], labels: list[str], colors: list[str], n_v: int = 0):
         """Dibuja barras comparativas directas en el bar_canvas."""
         self.bar_canvas.delete("all")
         if not values:
@@ -970,8 +1649,16 @@ class VertexCoverGUI:
             by0 = by1 - bar_h
 
             self.bar_canvas.create_rectangle(bx, by0, bx + bar_w, by1, fill=col, outline="")
-            self.bar_canvas.create_text(bx + bar_w / 2, by0 - 10, text=f"{val:,}", fill="#c0caf5", font=("Segoe UI", 9, "bold"))
-            self.bar_canvas.create_text(bx + bar_w / 2, by1 + 15, text=lbl, fill="#a9b1d6", font=("Segoe UI", 8))
+            pct = f" ({val / n_v * 100:.1f}%)" if n_v > 0 else ""
+            self.bar_canvas.create_text(
+                bx + bar_w / 2, by0 - 10,
+                text=f"{val:,}{pct}",
+                fill="#c0caf5", font=("Segoe UI", 9, "bold")
+            )
+            self.bar_canvas.create_text(
+                bx + bar_w / 2, by1 + 15,
+                text=lbl, fill="#a9b1d6", font=("Segoe UI", 8)
+            )
 
     def _update_metrics_tab(self):
         g = self.current_graph
@@ -1040,7 +1727,7 @@ class VertexCoverGUI:
 
     # ---------- Exportación ----------
     def _export_solution_json(self):
-        if not self.last_results:
+        if not self.active_cover:
             messagebox.showinfo("Exportar", "No hay una solución calculada para exportar.")
             return
         fpath = filedialog.asksaveasfilename(defaultextension=".json", filetypes=[("JSON", "*.json")])

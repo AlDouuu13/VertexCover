@@ -183,7 +183,7 @@ en la práctica, sobre las instancias probadas, el ratio empírico se mantuvo en
 \end{algorithmic}
 \end{algorithm}
 
-\textbf{Complejidad:} $O(V + E \log(E+1))$: cada arista se visita y se elimina a lo sumo una vez del
+\textbf{Complejidad:} $O(V+E)$: cada arista se visita y se elimina a lo sumo una vez del
 conjunto de pendientes.
 
 \textbf{Garantía de aproximación (demostración breve):} las aristas elegidas $(u_1,v_1),
@@ -328,7 +328,8 @@ $ pytest tests/ -v
 		visualización y para contrastar resultados en la Entrega 2. \\
 	Solver exacto escalable &
 		\texttt{PuLP} vs. \texttt{OR-Tools} &
-		\texttt{PuLP} preferido para la siguiente etapa: integra HiGHS mediante highspy, API declarativa simple para la formulación
+		\texttt{PuLP} preferido para la siguiente etapa: instala el solver CBC junto con el
+		paquete (sin dependencias del sistema), API declarativa simple para la formulación
 		ILP estándar de Vertex Cover, documentación suficiente para una formulación de este
 		tamaño. \texttt{OR-Tools} se descarta por ahora por una curva de aprendizaje mayor
 		para el beneficio adicional que aporta en instancias de este tamaño. \\

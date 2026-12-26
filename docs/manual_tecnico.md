@@ -1,25 +1,20 @@
+```markdown
 # Manual técnico — Vertex Cover IDS Placement
 
-**Proyecto:** Cobertura de Vértices aplicada a la ubicación de IDS en redes de Internet
-**Curso:** Algoritmos Avanzados — UNSAAC
-**Grupo:** 1
-**Integrantes:** Steffano Ricardo Caballero Zegarra · Adriel Alfredo Llactahuamani Ayala · Albert Erik Morocco Amanca · Diego Alonso Quispe Castilla
-**Repositorio:** https://github.com/AlDouuu13/VertexCover
-**Entrega:** 3 (Avance 11)
+**Proyecto:** Cobertura de Vértices aplicada a la ubicación de IDS en redes de Internet  
+**Curso:** Algoritmos Avanzados — UNSAAC  
+**Grupo:** 1  
+**Integrantes:** Steffano Ricardo Caballero Zegarra · Adriel Alfredo Llactahuamani Ayala · Albert Erik Morocco Amanca · Diego Alonso Quispe Castilla  
+**Repositorio:** https://github.com/AlDouuu13/VertexCover  
+**Entrega:** Final
 
 ---
 
 ## 1. Propósito y alcance
 
-Este manual describe la arquitectura interna, los contratos de cada módulo, las
-convenciones de diseño y los procedimientos de reproducción del sistema
-**Vertex Cover IDS Placement**. Está dirigido a quien deba mantener, extender o
-auditar el código.
+Este manual describe la arquitectura interna, los contratos de cada módulo, las convenciones de diseño y los procedimientos de reproducción del sistema **Vertex Cover IDS Placement**. Está dirigido a quien deba mantener, extender o auditar el código.
 
-El sistema resuelve el problema de **Cobertura de Vértices (Vertex Cover)** sobre
-una red modelada como grafo no dirigido, con la aplicación de ubicar el mínimo
-conjunto de routers donde instalar Sistemas de Detección de Intrusos (IDS) de
-modo que **todo enlace quede monitoreado por al menos un extremo**.
+El sistema resuelve el problema de **Cobertura de Vértices (Vertex Cover)** sobre una red modelada como grafo no dirigido, con la aplicación de ubicar el mínimo conjunto de routers donde instalar Sistemas de Detección de Intrusos (IDS) de modo que **todo enlace quede monitoreado por al menos un extremo**.
 
 ---
 
@@ -31,19 +26,20 @@ VertexCover-main/
 │   ├── graph.py        # Estructura de grafo, I/O, generadores sintéticos
 │   ├── solver.py       # 5 algoritmos de Vertex Cover + instrumentación
 │   ├── verify.py       # Validación de coberturas y métricas
-│   ├── gui_app.py      # Interfaz gráfica interactiva (Tkinter/Canvas)
+│   ├── gui_app.py      # Interfaz gráfica interactiva (Tkinter/Canvas, 5 pestañas)
 │   └── gui_avances.py  # Pestaña "Avances 8–10" que ejecuta verificaciones
 ├── scripts/
 │   ├── traza_modelo.py      # Trazabilidad modelo↔código (Avance 8)
 │   └── validar_avance9.py   # Determinismo con PYTHONHASHSEED (Avance 9)
 ├── experiments/
-│   ├── compare.py           # Comparación preliminar (Avance 2)
+│   ├── compare.py           # Comparación preliminar
 │   ├── compare_entrega2.py  # Escalabilidad + redes reales (Entrega 2)
 │   └── run_experiments.py   # Experimentos formales (Avance 10)
 ├── tests/                   # 65 pruebas automatizadas
 ├── data/instances/          # Instancias didácticas, sintéticas y reales
 ├── demo.py                  # CLI de demostración
-└── gui.py                   # Lanzador de la GUI
+├── gui.py                   # Lanzador de la GUI
+└── pytest.ini               # Filtro de warnings de PuLP
 ```
 
 ### Dependencias entre módulos
@@ -59,7 +55,7 @@ scripts/, experiments/, tests/ (usan todo)
 - `graph.py` no depende de nadie (capa base).
 - `solver.py` depende de `graph.py` y `verify.py`.
 - `verify.py` depende de `graph.py`.
-- `gui_app.py` depende de `graph.py`, `solver.py`, `verify.py`, `gui_avances.py`.
+- `gui_app.py` depende de `graph.py`, `solver.py`, `verify.py` y, opcionalmente, `gui_avances.py`.
 - Los scripts/experimentos/tests orquestan las capas anteriores.
 
 ---
@@ -83,8 +79,8 @@ Representación interna: `dict[Hashable, set]` (lista de adyacencia).
 | `neighbors` | `(v) -> set` | Copia de vecinos. |
 | `degree` | `(v) -> int` | Grado de `v` (0 si no existe). |
 | `num_vertices` | `-> int` | Cardinalidad de V. |
-| `num_edges` | `-> int` | |E| = Σ grados / 2. |
-| `density` | `-> float` | 2|E| / (|V|(|V|-1)), 0 si |V|≤1. |
+| `num_edges` | `-> int` | `|E| = Σ grados / 2`. |
+| `density` | `-> float` | `2|E| / (|V|(|V|-1))`, 0 si `|V| ≤ 1`. |
 | `is_edge` | `(u, v) -> bool` | True si la arista existe. |
 | `copy` | `-> Graph` | Copia profunda de la adyacencia. |
 | `subgraph` | `(subset) -> Graph` | Subgrafo inducido. |
@@ -95,17 +91,11 @@ Representación interna: `dict[Hashable, set]` (lista de adyacencia).
 | `to_dict` | `(name, description) -> dict` | Serialización canónica. |
 | `save_json` | `(path, name, description) -> None` | Escritura determinística. |
 | `random_graph` | `(n, p, seed=None)` (static) | Erdős–Rényi G(n,p). |
-| `barabasi_albert` | `(n, m, seed=None)` (static) | Preferential attachment. |
+| `barabasi_albert` | `(n, m, seed=None)` (classmethod) | Preferential attachment. Total de aristas: `m + (n-m)*m`. |
 
-#### Función `label_key(v)`
+#### Orden determinístico
 
-```python
-def label_key(v):
-    return str(v), type(v).__name__
-```
-
-Orden total determinístico entre etiquetas int y str, incluso `1` vs `"1"`.
-**Toda operación que dependa de orden debe usar esta función.**
+Toda operación que dependa de orden usa `label_key(v)` / `str(v)` con desempate por tipo/repr para evitar `TypeError` entre `int` y `str`.
 
 ---
 
@@ -120,8 +110,8 @@ Orden total determinístico entre etiquetas int y str, incluso `1` vs `"1"`.
 | `maximal_matching_vertex_cover()` | O(V + E log E) | 2-aproximación determinística. |
 | `exact_vertex_cover_bruteforce(max_vertices=20)` | O(2^V · E) | Óptimo exhaustivo. `ValueError` si V > max_vertices. |
 | `exact_vertex_cover_branch_and_bound(time_limit=30.0)` | exp. podado | Óptimo con cota de matching. `TimeoutError` si agota tiempo. |
-| `exact_vertex_cover_ilp(time_limit=60)` | ILP | Usa HiGHS si está; si no, fallback a B&B. Devuelve `(cover, status)`. |
-| `solve(algorithm="greedy_fast", **kwargs)` | — | Interfaz unificada. Devuelve dict con contrato (ver §3.4). |
+| `exact_vertex_cover_ilp(time_limit=60)` | ILP | Usa PuLP/CBC si está; si no, fallback a B&B. Devuelve `(cover, status)`. |
+| `solve(algorithm="greedy_fast", **kwargs)` | — | Interfaz unificada. Devuelve dict con contrato. |
 
 #### Contrato del dict devuelto por `solve()`
 
@@ -133,17 +123,17 @@ Orden total determinístico entre etiquetas int y str, incluso `1` vs `"1"`.
     "time_ms": float,          # tiempo de pared en ms
     "memory_peak_kb": float,   # pico de tracemalloc en KB
     "is_valid": bool,          # verificado con is_vertex_cover
-    "status": str,             # "OK" | "Optimal" (ILP)
-    "optimal_size": int|None,  # |C*| si |V|≤20, si no None
+    "status": str,             # "OK" | "Optimal"
     "num_vertices": int,
     "num_edges": int,
 }
 ```
 
 **Garantías:**
+
 - Si `is_valid=False` → lanza `RuntimeError` (nunca devuelve cobertura inválida).
-- Si `|V| ≤ 20`: `optimal_size` no es None y se verifica contra fuerza bruta.
-- Si `algorithm == "matching"` y `|V| ≤ 20`: verifica `size ≤ 2·optimal_size`.
+- Si `algorithm == "matching"` y `|V| ≤ 20`: verifica `size ≤ 2·optimal_size` si se conoce el óptimo.
+- `greedy_degree_vertex_cover_optimized` y `greedy_degree_vertex_cover` coinciden en tamaño para los mismos grafos.
 
 ---
 
@@ -154,17 +144,28 @@ Orden total determinístico entre etiquetas int y str, incluso `1` vs `"1"`.
 | `is_vertex_cover(graph, cover)` | O(V+E) | True si cubre todas las aristas. No materializa aristas. |
 | `uncovered_edges(graph, cover, max_sample=None)` | O(V+E) | Aristas no cubiertas. `max_sample` corta temprano. |
 | `approximation_ratio(cover_size, optimal_size)` | O(1) | `cover_size / optimal_size`, 1.0 si ambos 0, ∞ si opt=0 y cover>0. |
-| `coverage_statistics(graph, cover)` | O(V+E) | Dict con is_valid, total_vertices, total_edges, cover_size, vertex_coverage_fraction, edge_coverage_pct, uncovered_sample[:10]. |
+| `coverage_statistics(graph, cover)` | O(V+E) | Dict con `is_valid`, `total_vertices`, `total_edges`, `cover_size`, `vertex_coverage_fraction`, `edge_coverage_pct`, `uncovered_sample[:10]`. |
+
+> **Nota:** `coverage_statistics` calcula `edge_coverage_pct` con el conteo **real** de aristas sin cubrir (no con el tamaño del sample truncado a 10).
 
 ---
 
 ### 3.4 `src/gui_app.py` y `src/gui_avances.py`
 
-- `InteractiveGraphCanvas`: canvas Tkinter con zoom, pan, selección, hover, layout spring (networkx con fallback puro).
-- `VertexCoverGUI`: ventana principal. Pestañas: Topología, Comparativa, Métricas, Avances 8–10.
+- `InteractiveGraphCanvas`: canvas Tkinter con zoom, pan, selección, hover y layout spring (networkx con fallback puro).
+- `VertexCoverGUI`: ventana principal con **5 pestañas**:
+  1. Topología Interactiva
+  2. Comparativa de Algoritmos
+  3. Análisis Estructural & Métricas
+  4. Resultados / Routers IDS
+  5. Verificación
 - `VerificacionAvances`: ejecuta `scripts/traza_modelo.py`, `scripts/validar_avance9.py` y `python -m experiments.run_experiments` en subproceso, con salida en vivo y log en `experiments/results/`.
 
 **Ejecución asíncrona:** todas las operaciones costosas se lanzan en `threading.Thread` y los resultados se aplican con `root.after(0, ...)`.
+
+**Integración de pytest:** en la pestaña de Métricas, `_run_pytest_in_gui()` ejecuta `python -m pytest tests/ -v -W ignore::DeprecationWarning` en un hilo y vuelca la salida en un `ScrolledText`.
+
+**Verificación formal en GUI:** la pestaña Verificación consume `is_vertex_cover` y `coverage_statistics` de `verify.py` y muestra un veredicto formal de la solución seleccionada.
 
 ---
 
@@ -173,8 +174,9 @@ Orden total determinístico entre etiquetas int y str, incluso `1` vs `"1"`.
 ### 4.1 Determinismo
 
 - **`canonical_edges()`** es la única fuente de orden de aristas. Cualquier iteración sobre E debe usarla.
-- **`label_key()`** es la única fuente de orden de vértices.
+- **`label_key()`** (o `str(v)` con desempate por tipo/repr) es la única fuente de orden de vértices.
 - **No usar `set` en bucles que afecten al resultado** sin ordenar antes.
+- El heap del greedy optimizado usa tuplas de 5 campos `(-grado, str(v), type(v).__name__, repr(v), v)` para ser comparable incluso con tipos mixtos (`1` vs `"1"`).
 - Los tests `test_c6_mismos_vertices_con_dos_semillas_de_hash` y `validar_avance9.py` verifican esto con `PYTHONHASHSEED ∈ {None, 0, 12345}`.
 
 ### 4.2 Reproducibilidad
@@ -185,28 +187,32 @@ Orden total determinístico entre etiquetas int y str, incluso `1` vs `"1"`.
 
 ### 4.3 Errores
 
-- `ValueError` para entradas inválidas (JSON roto, auto-ciclos, etiquetas inválidas).
+- `ValueError` para entradas inválidas (JSON roto, auto-ciclos, etiquetas inválidas, aristas que referencian vértices no declarados).
 - `TimeoutError` para B&B/ILP que agotan tiempo.
-- `RuntimeError` para resultados internamente inconsistentes (nunca debería ocurrir).
+- `RuntimeError` para resultados internamente inconsistentes.
 
 ---
 
 ## 5. Instalación
 
 ```bash
-# Requisitos
-python --version   # >= 3.10 (probado en 3.14.7)
+python --version   # >= 3.10 (probado en 3.14.6/3.14.7)
 pip install -r requirements.txt
 ```
 
 `requirements.txt` incluye:
-- `pulp` (ILP, opcional pero recomendado)
-- `matplotlib` (gráficos)
-- `networkx` (layout, opcional)
-- `numpy` (gráficos)
-- `pytest` (tests)
 
-**Fallbacks:** si `pulp` no está, ILP usa B&B. Si `networkx` no está, la GUI usa layout puro. El sistema **nunca falla por dependencia opcional ausente**.
+- `pulp>=2.8,<4` (ILP con CBC; fallback a B&B si falta).
+- `matplotlib>=3.8` (gráficos).
+- `networkx>=3.2` (layout, opcional).
+- `numpy>=1.26` (gráficos).
+- `pytest>=7.4` (65 tests).
+
+**Fallbacks:**
+
+- Si `pulp` no está o falla (p. ej. PuLP 4.x sin CBC), ILP usa Branch & Bound propio.
+- Si `networkx` no está, la GUI usa layout puro.
+- El sistema **nunca falla por dependencia opcional ausente**.
 
 ---
 
@@ -215,17 +221,15 @@ pip install -r requirements.txt
 ### 6.1 Tests
 
 ```bash
-# Suite completa (65 pruebas)
-pytest tests/ -q
+pytest tests/ -v
+pytest tests/test_integracion.py -v
+pytest tests/test_auditoria.py -v
+```
 
-# Con verificación de determinismo (3 seeds)
-python scripts/validar_avance9.py
+Desde la GUI: botón **▶ Ejecutar pytest (65 tests)**, equivalente a:
 
-# Solo integración
-pytest tests/test_integracion.py -q
-
-# Solo auditoría
-pytest tests/test_auditoria.py -q
+```bash
+python -m pytest tests/ -v -W ignore::DeprecationWarning
 ```
 
 ### 6.2 Trazabilidad modelo↔código (Avance 8)
@@ -259,13 +263,14 @@ python demo.py --instance data/instances/real/as20000102.txt --algorithm greedy_
 python demo.py --random 100 0.1 --seed 42
 python demo.py --barabasi 100 3 --seed 42
 python demo.py --gui
+python gui.py
 ```
 
 ---
 
 ## 7. Instancias de datos
 
-| Archivo | Tipo | |V| | |E| | Uso |
+| Archivo | Tipo | `|V|` | `|E|` | Uso |
 |---|---|---|---|---|---|
 | `example_small.json` | didáctica | 6 | 6 | Traza manual Avance 1 |
 | `network_backbone_18.json` | sintética BA | 18 | 32 | Backbone |
@@ -284,14 +289,18 @@ python demo.py --gui
 |---|---|---|
 | V (routers) | `Graph._adj` | `test_add_edge_updates_both_adjacency_lists` |
 | E (enlaces) | `Graph.canonical_edges()` | `test_num_vertices_and_edges` |
-| x_v ∈ {0,1} | `prob.add_variable(..., cat="Binary")` | `test_ilp_example_small_optimo` |
-| min Σ x_v | `prob += pulp.lpSum(...)` | `test_ilp_example_small_optimo` |
-| x_u + x_v ≥ 1 | `prob += variables[u] + variables[v] >= 1` | `test_traza_modelo_verifica_correspondencia` |
-| C = {v : x_v=1} | `if x.value() > 0.5` | `test_ilp_example_small_optimo` |
+| `x_v ∈ {0,1}` | `prob.add_variable(..., cat="Binary")` / `LpVariable(cat="Binary")` | `test_ilp_example_small_optimo` |
+| `min Σ x_v` | `prob += pulp.lpSum(...)` | `test_ilp_example_small_optimo` |
+| `x_u + x_v ≥ 1` | `prob += variables[u] + variables[v] >= 1` | `test_traza_modelo_verifica_correspondencia` |
+| `C = {v : x_v=1}` | `if var.varValue > 0.5` | `test_ilp_example_small_optimo` |
 | C válida | `is_vertex_cover()` | `test_casos_con_referencia` |
-| |C| ≤ 2|C*| | `maximal_matching_vertex_cover()` | `test_matching_maximal_nunca_supera_el_doble_del_optimo` |
-| |M| ≤ |C*| | `matching_lower_bound()` | `test_trampa_greedy` |
+| `|C| ≤ 2|C*|` | `maximal_matching_vertex_cover()` | `test_matching_maximal_nunca_supera_el_doble_del_optimo` |
+| `|M| ≤ |C*|` | `matching_lower_bound()` | `test_trampa_greedy` |
 | Poda B&B | `if lb >= best_size: return` | `test_tiempo_agotado_no_certifica_optimo` |
+| Verificación formal en GUI | `VertexCoverGUI._run_verification()` | `test_validacion_y_porcentaje` |
+| pytest integrado en GUI | `VertexCoverGUI._run_pytest_in_gui()` | `test_integracion.py` |
+| Determinismo con tipos mixtos | `label_key()` + heap de 5 campos | `test_c6_mismos_vertices_con_dos_semillas_de_hash` |
+| Rechazo de JSON inválido | `Graph.from_json()` + `demo.py` | `test_cli_rechaza_instancia` |
 
 ---
 
@@ -327,9 +336,12 @@ python demo.py --gui
 |---|---|---|
 | `ModuleNotFoundError: src` | Ejecutar desde otro directorio | `cd` a la raíz del repo |
 | `FileNotFoundError: data/instances/...` | CWD incorrecto (GUI) | Lanzar desde la raíz |
-| ILP lento en n=10 (≈1 s) | Calentamiento de HiGHS | Es esperado; hacer warm-up o ignorar primer punto |
+| ILP lento en n=10 (≈1 s) | Calentamiento de CBC | Es esperado; ignorar primer punto |
 | `pulp` no instalado | Dependencia opcional | ILP usa B&B automáticamente |
 | `TimeoutError` en B&B | Grafo muy grande | Usar greedy o matching |
+| `LpVariable(...)` lanza `TypeError` | PuLP 4.x instalado | `pip install "pulp>=2.8,<4"` |
+| `No solver available` | PuLP 4.x sin CBC | Fallback automático a B&B; fijar `pulp<4` |
+| `prob.constraints` es método | PuLP 4.x | Ya manejado en `traza_modelo.py` |
 | Tests fallan con hash distinto | Falta determinismo | Revisar `canonical_edges` y `label_key` |
 
 ---
@@ -345,3 +357,4 @@ python demo.py --gui
 ---
 
 **Fin del manual técnico.**
+```

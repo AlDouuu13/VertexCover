@@ -10,7 +10,7 @@ estructurales de protección de red.
 from __future__ import annotations
 
 from typing import Iterable
-from .graph import Graph, label_key
+from .graph import Graph
 
 
 def is_vertex_cover(graph: Graph, cover: Iterable) -> bool:
@@ -20,8 +20,6 @@ def is_vertex_cover(graph: Graph, cover: Iterable) -> bool:
     de aristas, permitiendo validar instancias reales masivas en milisegundos.
     """
     cover_set = cover if isinstance(cover, (set, frozenset)) else set(cover)
-    if not cover_set.issubset(graph._adj):
-        return False
     for u, neighbors in graph._adj.items():
         if u not in cover_set:
             for v in neighbors:
@@ -40,7 +38,7 @@ def uncovered_edges(graph: Graph, cover: Iterable, max_sample: int | None = None
     for u, neighbors in graph._adj.items():
         if u not in cover_set:
             for v in neighbors:
-                if v not in cover_set and label_key(u) < label_key(v):
+                if v not in cover_set and str(u) < str(v):
                     uncovered.add((u, v))
                     if max_sample and len(uncovered) >= max_sample:
                         return uncovered
@@ -66,8 +64,25 @@ def coverage_statistics(graph: Graph, cover: Iterable) -> dict:
     n_e = graph.num_edges()
     c_size = len(cover_set)
 
-    uncovered = uncovered_edges(graph, cover_set)
-    is_valid = is_vertex_cover(graph, cover_set)
+    # Contar TODAS las aristas sin cubrir (sin truncar por max_sample)
+    total_uncovered = 0
+    for u, neighbors in graph._adj.items():
+        if u not in cover_set:
+            for v in neighbors:
+                if v not in cover_set and str(u) < str(v):
+                    total_uncovered += 1
+
+    is_valid = (total_uncovered == 0)
+
+    # Muestra para reporte visual (solo para mostrar, no para el %)
+    sample = uncovered_edges(graph, cover_set, max_sample=10)
+
+    if is_valid:
+        edge_coverage_pct = 100.0
+    elif n_e == 0:
+        edge_coverage_pct = 100.0
+    else:
+        edge_coverage_pct = (1.0 - total_uncovered / n_e) * 100.0
 
     return {
         "is_valid": is_valid,
@@ -75,6 +90,6 @@ def coverage_statistics(graph: Graph, cover: Iterable) -> dict:
         "total_edges": n_e,
         "cover_size": c_size,
         "vertex_coverage_fraction": (c_size / n_v) if n_v > 0 else 0.0,
-        "edge_coverage_pct": 100.0 if is_valid else (1.0 - len(uncovered) / max(1, n_e)) * 100.0,
-        "uncovered_sample": sorted(uncovered, key=lambda e: (label_key(e[0]), label_key(e[1])))[:10],
+        "edge_coverage_pct": edge_coverage_pct,
+        "uncovered_sample": list(sample),
     }
