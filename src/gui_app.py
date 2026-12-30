@@ -491,8 +491,12 @@ class VertexCoverGUI:
     def __init__(self, root: tk.Tk):
         self.root = root
         self.root.title("Vertex Cover — Optimizador de Redes (Entrega Final)")
-        self.root.geometry("1280x820")
-        self.root.minsize(1050, 700)
+        self.root.geometry("1280x780")
+        self.root.minsize(1000, 640)
+        try:
+            self.root.state("zoomed")
+        except Exception:
+            pass
         self.root.configure(bg="#1a1b26")
 
         self.current_graph = Graph()
@@ -632,7 +636,16 @@ class VertexCoverGUI:
         self.kpi_ids = self._create_kpi_card(kpi_container, "IDS Activos (|C|)", "0", highlight=True)
         self.kpi_time = self._create_kpi_card(kpi_container, "Tiempo (ms)", "0.0")
 
-        # 2. Contenedor Principal (Panel Lateral + Área Central)
+        # 2. Barra de Estado Inferior (se empaqueta ANTES del contenedor expandible)
+        self.status_bar = ttk.Frame(self.root, padding=(12, 6, 12, 8))
+        self.status_bar.pack(fill="x", side="bottom")
+
+        self.status_label = ttk.Label(self.status_bar, text="Listo.", foreground="#7aa2f7")
+        self.status_label.pack(side="left", pady=2)
+
+        self.progress_bar = ttk.Progressbar(self.status_bar, mode="indeterminate", length=180)
+
+        # 3. Contenedor Principal (Panel Lateral + Área Central)
         main_container = ttk.Frame(self.root, padding=(12, 0, 12, 8))
         main_container.pack(fill="both", expand=True)
 
@@ -672,15 +685,6 @@ class VertexCoverGUI:
         self.notebook.add(tab_verify, text="🛡️ Verificación")
         self._build_verify_tab(tab_verify)
 
-        # 3. Barra de Estado Inferior
-        self.status_bar = ttk.Frame(self.root, padding=(12, 6, 12, 8))
-        self.status_bar.pack(fill="x", side="bottom")
-
-        self.status_label = ttk.Label(self.status_bar, text="Listo.", foreground="#7aa2f7")
-        self.status_label.pack(side="left", pady=2)
-
-        self.progress_bar = ttk.Progressbar(self.status_bar, mode="indeterminate", length=180)
-
     def _create_kpi_card(self, parent, title: str, value: str, highlight: bool = False):
         card = ttk.Frame(parent, style="Card.TFrame", padding=(12, 4))
         card.pack(side="left", padx=4)
@@ -692,16 +696,42 @@ class VertexCoverGUI:
         return v_lbl
 
     def _build_sidebar(self, parent):
-        scroll_canvas = tk.Canvas(parent, bg="#1f2335", highlightthickness=0)
+        # Contenedor con barra de desplazamiento vertical siempre visible
+        scroll_canvas = tk.Canvas(
+            parent, bg="#1f2335", highlightthickness=0, bd=0, height=560
+        )
         scrollbar = ttk.Scrollbar(parent, orient="vertical", command=scroll_canvas.yview)
         scroll_content = ttk.Frame(scroll_canvas, style="Sidebar.TFrame", padding=10)
 
-        scroll_content.bind("<Configure>", lambda e: scroll_canvas.configure(scrollregion=scroll_canvas.bbox("all")))
-        scroll_canvas.create_window((0, 0), window=scroll_content, anchor="nw", width=300)
+        scroll_content.bind(
+            "<Configure>",
+            lambda e: scroll_canvas.configure(scrollregion=scroll_canvas.bbox("all"))
+        )
+        window_id = scroll_canvas.create_window((0, 0), window=scroll_content, anchor="nw", width=292)
         scroll_canvas.configure(yscrollcommand=scrollbar.set)
 
         scroll_canvas.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
+
+        # Ajustar el ancho del contenido cuando cambie el tamaño de la barra lateral
+        def _on_canvas_configure(event):
+            scroll_canvas.itemconfigure(window_id, width=max(200, event.width - 4))
+
+        scroll_canvas.bind("<Configure>", _on_canvas_configure)
+
+        # Rueda del ratón sobre la sidebar (Windows/macOS y Linux)
+        def _on_mousewheel(event):
+            if event.delta:
+                scroll_canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
+            elif getattr(event, "num", None) == 4:
+                scroll_canvas.yview_scroll(-1, "units")
+            elif getattr(event, "num", None) == 5:
+                scroll_canvas.yview_scroll(1, "units")
+
+        parent.bind("<Enter>", lambda e: parent.bind_all("<MouseWheel>", _on_mousewheel))
+        parent.bind("<Leave>", lambda e: parent.unbind_all("<MouseWheel>"))
+        parent.bind_all("<Button-4>", _on_mousewheel)
+        parent.bind_all("<Button-5>", _on_mousewheel)
 
         # Card 1: Cargar Instancia
         c1 = ttk.Frame(scroll_content, style="Card.TFrame", padding=10)
@@ -781,6 +811,10 @@ class VertexCoverGUI:
         btn_exp_json.pack(fill="x", pady=2)
         btn_exp_csv = ttk.Button(c5, text="Exportar Comparativa (.csv)", command=self._export_comparison_csv)
         btn_exp_csv.pack(fill="x", pady=2)
+
+        # Forzar actualización del scrollregion al iniciar
+        scroll_content.update_idletasks()
+        scroll_canvas.configure(scrollregion=scroll_canvas.bbox("all"))
 
     def _build_topology_tab(self, parent):
         top_ctrl = ttk.Frame(parent, padding=(8, 6))
@@ -914,7 +948,7 @@ class VertexCoverGUI:
         paned.add(top_frame, weight=1)
         self.metrics_text = tk.Text(
             top_frame, bg="#16161e", fg="#c0caf5", font=("Consolas", 10),
-            relief="flat", padx=12, pady=12
+            relief="flat", padx=12, pady=12, height=14
         )
         self.metrics_text.pack(fill="both", expand=True)
 
